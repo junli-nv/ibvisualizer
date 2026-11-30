@@ -33,3 +33,5 @@ New features require a confirmed use case; passing tests does not establish that
 - Local analysis has no collection entry or collection timeout. Real-browser testing is optional and cannot be claimed unless executed.
 - Keep field reports in ignored `reports/`; repository examples are synthetic only.
 - Preserve scope, count, color and evidence rules in [Development rules](DEVELOPMENT.en.md), with both languages synchronized to current code.
+
+- Role examples include JSON for 2 Core, 3 Spine and 5 Leaf switches with a matching synthetic node-by-node scan; retain one JSON format without an INI branch.

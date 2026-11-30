@@ -18,14 +18,26 @@ def parser():
   # Correct inferred switch layers using your role file.
   ibvisualizer-cli --input iblinkinfo.txt.gz --html roles-report.html --roles switch-roles.json
 
-Role file example (switch-roles.json)
-  {"roles": {"0x0000000000000001": "core",
-             "0x0000000000000002": "spine",
-             "0x0000000000000003": "leaf"}}
+Role file example: 2 Core, 3 Spine, 5 Leaf (switch-roles.json)
+  {
+    "roles": {
+      "0x0000000000000101": "core",
+      "0x0000000000000102": "core",
+      "0x0000000000000201": "spine",
+      "0x0000000000000202": "spine",
+      "0x0000000000000203": "spine",
+      "0x0000000000000301": "leaf",
+      "0x0000000000000302": "leaf",
+      "0x0000000000000303": "leaf",
+      "0x0000000000000304": "leaf",
+      "0x0000000000000305": "leaf"
+    }
+  }
   Replace the example keys with actual switch GUIDs from the report's
   View source port records -> Device / GUID column. For a multi-unit switch,
   assign each unit GUID. Omitted switches keep automatic inference.
-  A working synthetic example is provided in examples/switch-roles.json.
+  Runnable input: examples/layered-demo.txt
+  Matching roles: examples/switch-roles.json (JSON only, not INI).
 
 This program reads local files only. It does not collect from the fabric,
 open a browser automatically, or overwrite existing reports.""")

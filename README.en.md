@@ -106,10 +106,23 @@ Steps:
 3. Create `switch-roles.json` with GUID keys and `core`, `spine` or `leaf` values. GUIDs below are placeholders: replace them with actual observed values.
    For chassis units U1–U4, specify each module GUID, normally using the same role for each unit in that chassis.
 
-For example:
+For example, 2 Core, 3 Spine and 5 Leaf switches (JSON only; INI is not supported):
 
 ```json
-{"roles":{"0x0000000000000001":"core","0x0000000000000002":"spine","0x0000000000000003":"leaf"}}
+{
+  "roles": {
+    "0x0000000000000101": "core",
+    "0x0000000000000102": "core",
+    "0x0000000000000201": "spine",
+    "0x0000000000000202": "spine",
+    "0x0000000000000203": "spine",
+    "0x0000000000000301": "leaf",
+    "0x0000000000000302": "leaf",
+    "0x0000000000000303": "leaf",
+    "0x0000000000000304": "leaf",
+    "0x0000000000000305": "leaf"
+  }
+}
 ```
 
 ```bash
@@ -119,13 +132,13 @@ For example:
 Only `core`, `spine` and `leaf` are accepted, overriding inference. Unknown GUIDs, non-switches and conflicting assignments to normalized GUIDs are rejected.
 Assignments apply to the generated report; supply `--roles` again when analyzing the original file next time. Setting a role does not approve every connection.
 
-A runnable synthetic example is included. Its scan has only two Leaves, so both entries use `leaf`:
+A matching synthetic scan has 2 Core, 3 Spine, 5 Leaf switches and 10 hosts. Run it directly:
 
 ```bash
-./ibvisualizer-cli --input examples/demo.txt --html demo-with-roles.html --roles examples/switch-roles.json
+./ibvisualizer-cli --input examples/layered-demo.txt --html layered-with-roles.html --roles examples/switch-roles.json
 ```
 
-See [the role example](examples/switch-roles.json). Use your actual design for your cluster; no Core assignment is needed when there is no Core.
+See [the role example](examples/switch-roles.json) and [matching scan](examples/layered-demo.txt). This is not a recommended network design. The original two-Leaf example uses `examples/demo.txt` with `examples/demo-roles.json`. Use your actual design for your cluster; no Core assignment is needed when there is no Core.
 
 Checks cover layers, connection states, peer patterns and capacity clues within the current scan.
 Categories are `inferred` (layers/patterns/capacity), `observation` (non-Active states),
@@ -159,7 +172,7 @@ Source evidence retains the input path, archive member and original line numbers
 
 ## Examples, validation and development
 
-`examples/demo.txt`, `examples/demo.html` and `examples/switch-roles.json` are synthetic, with swapped adapters, rather than field reports.
+All files under `examples/` are synthetic, not field reports. `demo.txt` / `demo.html` demonstrate swapped adapters; `layered-demo.txt` and `switch-roles.json` demonstrate three-tier role assignments.
 Keep field files in ignored `reports/`; do not commit credentials, environments or browser binaries.
 
 ```bash

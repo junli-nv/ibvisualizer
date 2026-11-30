@@ -108,10 +108,23 @@ Host 卡片按采集到的适配器身份动态统计，不固定为 8 个或 4 
 3. 创建 `switch-roles.json`，以 GUID 为键、`core` / `spine` / `leaf` 为值。下面 GUID 只是格式示意，必须替换成你实际采集到的值。
    如果一台机箱有 U1–U4 多个模块 GUID，分别填写，每个模块通常设为该机箱的同一角色。
 
-例如：
+例如，2 台 Core、3 台 Spine、5 台 Leaf（目前只支持 JSON，不支持 INI）：
 
 ```json
-{"roles":{"0x0000000000000001":"core","0x0000000000000002":"spine","0x0000000000000003":"leaf"}}
+{
+  "roles": {
+    "0x0000000000000101": "core",
+    "0x0000000000000102": "core",
+    "0x0000000000000201": "spine",
+    "0x0000000000000202": "spine",
+    "0x0000000000000203": "spine",
+    "0x0000000000000301": "leaf",
+    "0x0000000000000302": "leaf",
+    "0x0000000000000303": "leaf",
+    "0x0000000000000304": "leaf",
+    "0x0000000000000305": "leaf"
+  }
+}
 ```
 
 ```bash
@@ -121,13 +134,13 @@ Host 卡片按采集到的适配器身份动态统计，不固定为 8 个或 4 
 只接受 `core`、`spine`、`leaf`，优先于推断；未知 GUID、非交换机或相互冲突的规范化 GUID 指定会拒绝。
 指定只对本次生成报告生效；下次分析原始文件仍需传入 `--roles`。角色指定不表示已确认每根线都接对。
 
-仓库有可直接运行的模拟例子（该模拟数据只有两台 Leaf，因此文件中的角色都是 `leaf`）：
+仓库提供相匹配的三层模拟输入，包含 2 台 Core、3 台 Spine、5 台 Leaf 和 10 台主机，可直接运行：
 
 ```bash
-./ibvisualizer-cli --input examples/demo.txt --html demo-with-roles.html --roles examples/switch-roles.json
+./ibvisualizer-cli --input examples/layered-demo.txt --html layered-with-roles.html --roles examples/switch-roles.json
 ```
 
-见 [示例角色文件](examples/switch-roles.json)。自己的集群应按实际设计填写；没有 Core 时不必指定 Core。
+见 [示例角色文件](examples/switch-roles.json) 和 [配套采集文本](examples/layered-demo.txt)。示例不是推荐的网络设计。原来的两台 Leaf 小例子使用 `examples/demo.txt` 配合 `examples/demo-roles.json`。自己的集群应按实际设计填写；没有 Core 时不必指定 Core。
 
 检查只针对当前采集中的层级、连接状态、接法规律和容量线索。
 检查类别为 `inferred`（层级/接法/容量推断）、`observation`（非 Active 状态）、
@@ -160,7 +173,7 @@ Leaf，以及同一外部分量中有更高层的 Spine，按模块比较上下�
 
 ## 示例、验证与开发
 
-`examples/demo.txt`、`examples/demo.html`、`examples/switch-roles.json` 都是模拟数据，含适配器对调案例，不是现场报告。
+`examples/` 下均为模拟数据，不是现场报告。`demo.txt` / `demo.html` 含适配器对调案例；`layered-demo.txt` 配合 `switch-roles.json` 演示三层角色指定。
 现场文件放在被忽略的 `reports/`，不得提交凭据、环境或浏览器二进制。
 
 ```bash

@@ -1,5 +1,6 @@
 from pathlib import Path
 from contextlib import redirect_stderr, redirect_stdout
+from collections import Counter
 import io
 import json
 import shlex
@@ -65,12 +66,21 @@ class ReportTests(unittest.TestCase):
                 parser().parse_args(args)
             self.assertEqual(error.exception.code, 2)
 
-    def test_shipped_role_example_runs_with_the_synthetic_scan(self):
+    def test_shipped_role_examples_run_with_their_matching_scans(self):
         root = Path(__file__).resolve().parents[1]
-        with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()):
-            out = Path(folder) / 'with-roles.html'
-            self.assertEqual(main(['--input', str(root / 'examples/demo.txt'), '--html', str(out),
-                                   '--roles', str(root / 'examples/switch-roles.json')]), 1)
-            payload = json.loads(out.read_text().split('<script id="data" type="application/json">')[1].split('</script>')[0])
-            self.assertEqual(payload['role_overrides'], json.loads((root / 'examples/switch-roles.json').read_text())['roles'])
-            self.assertTrue(all(n['role_source'] == 'specified' for n in payload['topology']['switches']))
+        examples = [('demo.txt', 'demo-roles.json', 1, {'leaf': 2}),
+                    ('layered-demo.txt', 'switch-roles.json', 0, {'core': 2, 'spine': 3, 'leaf': 5})]
+        for scan, roles, status, counts in examples:
+            with self.subTest(scan=scan), tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()):
+                out = Path(folder) / 'with-roles.html'
+                self.assertEqual(main(['--input', str(root / 'examples' / scan), '--html', str(out),
+                                       '--roles', str(root / 'examples' / roles)]), status)
+                payload = json.loads(out.read_text().split('<script id="data" type="application/json">')[1].split('</script>')[0])
+                expected = json.loads((root / 'examples' / roles).read_text())['roles']
+                self.assertEqual(payload['role_overrides'], expected)
+                switches = payload['topology']['switches']
+                self.assertEqual(len(switches), len(expected))
+                self.assertTrue(all(n['role_source'] == 'specified' for n in switches))
+                self.assertEqual(Counter(expected.values()), counts)
+                role_by_layer = {0: 'leaf', 1: 'spine', 2: 'core'}
+                self.assertEqual(Counter(role_by_layer[n['layer']] for n in switches), counts)

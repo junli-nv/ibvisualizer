@@ -1,0 +1,106 @@
+Switch: 0x0000000000000101 CORE-01:
+  257 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 513 41[ ] "SPINE-01" ( )
+  257 2[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 513 42[ ] "SPINE-01" ( )
+  257 3[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 513 43[ ] "SPINE-01" ( )
+  257 4[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 514 41[ ] "SPINE-02" ( )
+  257 5[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 514 42[ ] "SPINE-02" ( )
+  257 6[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 514 43[ ] "SPINE-02" ( )
+  257 7[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 515 41[ ] "SPINE-03" ( )
+  257 8[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 515 42[ ] "SPINE-03" ( )
+  257 9[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 515 43[ ] "SPINE-03" ( )
+Switch: 0x0000000000000102 CORE-02:
+  258 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 513 44[ ] "SPINE-01" ( )
+  258 2[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 513 45[ ] "SPINE-01" ( )
+  258 3[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 513 46[ ] "SPINE-01" ( )
+  258 4[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 514 44[ ] "SPINE-02" ( )
+  258 5[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 514 45[ ] "SPINE-02" ( )
+  258 6[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 514 46[ ] "SPINE-02" ( )
+  258 7[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 515 44[ ] "SPINE-03" ( )
+  258 8[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 515 45[ ] "SPINE-03" ( )
+  258 9[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 515 46[ ] "SPINE-03" ( )
+Switch: 0x0000000000000201 SPINE-01:
+  513 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 769 41[ ] "LEAF-01" ( )
+  513 2[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 770 41[ ] "LEAF-02" ( )
+  513 3[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 771 41[ ] "LEAF-03" ( )
+  513 4[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 772 41[ ] "LEAF-04" ( )
+  513 5[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 773 41[ ] "LEAF-05" ( )
+  513 41[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 257 1[ ] "CORE-01" ( )
+  513 42[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 257 2[ ] "CORE-01" ( )
+  513 43[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 257 3[ ] "CORE-01" ( )
+  513 44[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 258 1[ ] "CORE-02" ( )
+  513 45[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 258 2[ ] "CORE-02" ( )
+  513 46[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 258 3[ ] "CORE-02" ( )
+Switch: 0x0000000000000202 SPINE-02:
+  514 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 769 42[ ] "LEAF-01" ( )
+  514 2[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 770 42[ ] "LEAF-02" ( )
+  514 3[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 771 42[ ] "LEAF-03" ( )
+  514 4[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 772 42[ ] "LEAF-04" ( )
+  514 5[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 773 42[ ] "LEAF-05" ( )
+  514 41[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 257 4[ ] "CORE-01" ( )
+  514 42[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 257 5[ ] "CORE-01" ( )
+  514 43[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 257 6[ ] "CORE-01" ( )
+  514 44[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 258 4[ ] "CORE-02" ( )
+  514 45[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 258 5[ ] "CORE-02" ( )
+  514 46[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 258 6[ ] "CORE-02" ( )
+Switch: 0x0000000000000203 SPINE-03:
+  515 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 769 43[ ] "LEAF-01" ( )
+  515 2[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 770 43[ ] "LEAF-02" ( )
+  515 3[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 771 43[ ] "LEAF-03" ( )
+  515 4[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 772 43[ ] "LEAF-04" ( )
+  515 5[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 773 43[ ] "LEAF-05" ( )
+  515 41[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 257 7[ ] "CORE-01" ( )
+  515 42[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 257 8[ ] "CORE-01" ( )
+  515 43[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 257 9[ ] "CORE-01" ( )
+  515 44[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 258 7[ ] "CORE-02" ( )
+  515 45[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 258 8[ ] "CORE-02" ( )
+  515 46[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 258 9[ ] "CORE-02" ( )
+Switch: 0x0000000000000301 LEAF-01:
+  769 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 4097 1[ ] "demo-host-01 HCA-1" ( )
+  769 2[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 4098 1[ ] "demo-host-02 HCA-1" ( )
+  769 41[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 513 1[ ] "SPINE-01" ( )
+  769 42[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 514 1[ ] "SPINE-02" ( )
+  769 43[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 515 1[ ] "SPINE-03" ( )
+Switch: 0x0000000000000302 LEAF-02:
+  770 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 4099 1[ ] "demo-host-03 HCA-1" ( )
+  770 2[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 4100 1[ ] "demo-host-04 HCA-1" ( )
+  770 41[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 513 2[ ] "SPINE-01" ( )
+  770 42[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 514 2[ ] "SPINE-02" ( )
+  770 43[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 515 2[ ] "SPINE-03" ( )
+Switch: 0x0000000000000303 LEAF-03:
+  771 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 4101 1[ ] "demo-host-05 HCA-1" ( )
+  771 2[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 4102 1[ ] "demo-host-06 HCA-1" ( )
+  771 41[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 513 3[ ] "SPINE-01" ( )
+  771 42[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 514 3[ ] "SPINE-02" ( )
+  771 43[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 515 3[ ] "SPINE-03" ( )
+Switch: 0x0000000000000304 LEAF-04:
+  772 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 4103 1[ ] "demo-host-07 HCA-1" ( )
+  772 2[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 4104 1[ ] "demo-host-08 HCA-1" ( )
+  772 41[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 513 4[ ] "SPINE-01" ( )
+  772 42[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 514 4[ ] "SPINE-02" ( )
+  772 43[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 515 4[ ] "SPINE-03" ( )
+Switch: 0x0000000000000305 LEAF-05:
+  773 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 4105 1[ ] "demo-host-09 HCA-1" ( )
+  773 2[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 4106 1[ ] "demo-host-10 HCA-1" ( )
+  773 41[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 513 5[ ] "SPINE-01" ( )
+  773 42[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 514 5[ ] "SPINE-02" ( )
+  773 43[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 515 5[ ] "SPINE-03" ( )
+CA: demo-host-01 HCA-1:
+  0x0000000000001001 4097 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 769 1[ ] "LEAF-01" ( )
+CA: demo-host-02 HCA-1:
+  0x0000000000001002 4098 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 769 2[ ] "LEAF-01" ( )
+CA: demo-host-03 HCA-1:
+  0x0000000000001003 4099 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 770 1[ ] "LEAF-02" ( )
+CA: demo-host-04 HCA-1:
+  0x0000000000001004 4100 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 770 2[ ] "LEAF-02" ( )
+CA: demo-host-05 HCA-1:
+  0x0000000000001005 4101 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 771 1[ ] "LEAF-03" ( )
+CA: demo-host-06 HCA-1:
+  0x0000000000001006 4102 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 771 2[ ] "LEAF-03" ( )
+CA: demo-host-07 HCA-1:
+  0x0000000000001007 4103 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 772 1[ ] "LEAF-04" ( )
+CA: demo-host-08 HCA-1:
+  0x0000000000001008 4104 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 772 2[ ] "LEAF-04" ( )
+CA: demo-host-09 HCA-1:
+  0x0000000000001009 4105 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 773 1[ ] "LEAF-05" ( )
+CA: demo-host-10 HCA-1:
+  0x000000000000100a 4106 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 773 2[ ] "LEAF-05" ( )
