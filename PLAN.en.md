@@ -50,3 +50,5 @@ inference remain distinct. Topology shortest paths are not asserted as forwardin
 - Corrected pasted-list review to show selected devices only, reset stale search/page state, and retain all-candidate browsing and deselection.
 
 - Unified device search and bulk entry in one input with live name search, validated multi-name/Slurm lists, selected-device preview and explicit application.
+
+- Removed the two-step selection that left the overview global after matching. Matches and checkbox changes apply immediately; selected-host links and shared uplinks are labeled. Same-Leaf unselected host links stay out of the diagram while whole-switch capacity evidence is retained.

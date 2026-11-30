@@ -202,7 +202,7 @@ When a unit is selected, Hosts shows connected adapters and compares scoped and 
 
 ### Review a device group
 
-Open **Choose a device group to review** and use **Find or select devices** for both searching and entering multiple names, GUIDs or Slurm hostlists. Name fragments filter candidates as you type. **Select matches** replaces the draft selection with the matching results; **Review selected devices** applies it to the topology. Multiple names and hostlists require exact matches; unmatched or ambiguous names leave the existing selection intact and display a message.
+Open **Choose a device group to review** and use **Find or select devices** for both searching and entering multiple names, GUIDs or Slurm hostlists. Name fragments filter candidates as you type. **Select matches** immediately reviews the matching devices and updates the overview and issues. Checking or unchecking a device also takes effect immediately. Multiple names and hostlists require exact matches; unmatched or ambiguous names leave the existing selection intact and display a message.
 
 The diagram and issues cover selected devices and their upstream switches, excluding other host branches. Findings distinguish direct issues from shared upstream risks; shared risks do not establish faults on selected hosts. Diagram port counts cover group connections, while capacity assessments retain whole-switch evidence. Unit scope still applies; unknown roles may limit upstream tracing. This checks snapshot wiring, not live traffic or reachability. **Clear group filter** restores the all-device view.
 
@@ -212,4 +212,6 @@ Host cards count adapters rather than summing `(GUID, port)` records across unit
 
 Device-group input accepts Slurm-style numeric lists, ranges and leading zeros: `HGX[082,138,609,619,654],HGX[390-443]`, `HGX[008-010]`, and multiple bracket groups such as `rack[1-2]node[01-02]`. Expansion precedes exact matching; unmatched or ambiguous names are reported. Malformed brackets, descending ranges and expansions exceeding 10,000 names are rejected.
 
-After a device list matches, the picker clears the previous search and shows selected devices only for review, removal and pagination. Switch **List view → All devices** to add candidates. The diagram and issues update when **Review selected devices** is clicked.
+After a device list matches, the picker clears the previous search and shows selected devices only for review, removal and pagination. Switch **List view → All devices** to add candidates. There is no second apply step: matching and checkbox changes immediately update the diagram and issues.
+
+In a group view, **Selected-host connections** include only links from selected hosts to their Leaves, excluding other hosts on the same Leaf. **Shared upstream links** identify relevant Leaf–Spine and Spine–Core connections. These are not per-host traffic paths. Diagram port counts cover the group; capacity risks retain whole-switch evidence.

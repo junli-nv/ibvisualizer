@@ -28,6 +28,7 @@ assert.equal(run('selected'),null,'the page must start with the whole architectu
 assert(get('switch-selection').hidden,'neighbor details start hidden');
 assert(html.includes('Collection info and advanced settings'));
 assert.equal((html.match(/id="group-device-input"/g)||[]).length,1,'search and hostlist selection share one input');
+assert(!html.includes('id="apply-group-review"'),'no second apply step');
 assert(!html.includes('id="group-device-search"')&&!html.includes('id="group-device-names"'));
 for(const id of ['graph','hierarchy','expand-hosts','fit-graph','zoom-graph','show-nonactive','all-layers'])assert(!html.includes('id="'+id+'"'),'removed duplicate control '+id);
 const expectedLayers=['layers','navigation','group'].includes(process.argv[3])?[2,1,0,-1]:
@@ -149,7 +150,7 @@ if(process.argv[3].startsWith('capacity-')){
  get('group-device-input').value='host-';get('group-device-input').oninput();assert.equal(get('group-list-view').value,'all');
  assert.equal(descendants(get('group-device-list')).filter(e=>e.tag==='input').length,8);
  get('group-select-names').onclick();assert.equal(run('draftReviewNodes.size'),8);assert.equal(get('group-list-view').value,'selected');assert.match(text(get('group-name-status')),/8 matching devices selected/);
- assert.equal(run('reviewNodes.size'),0);
+ assert.equal(run('reviewSeedIds.size'),8);
  get('group-device-input').value='host-0';get('group-device-input').oninput();get('group-select-names').onclick();assert.equal(run('draftReviewNodes.size'),1);
  get('group-device-input').value='host-[0-1],not-a-device';get('group-select-names').onclick();
  assert.match(text(get('group-name-status')),/Not found: not-a-device/);assert.equal(run('draftReviewNodes.size'),1,'unmatched lists must not silently select a subset');
@@ -157,14 +158,20 @@ if(process.argv[3].startsWith('capacity-')){
  assert.equal(get('group-list-view').value,'selected');assert.equal(get('group-device-input').value,'');
  const selectedChecks=()=>descendants(get('group-device-list')).filter(e=>e.tag==='input');
  assert.equal(selectedChecks().length,2);assert(selectedChecks().every(e=>e.checked));
- assert.equal(run('reviewNodes.size'),0,'previewing a selection does not apply it to the topology');
- assert.match(text(get('group-name-status')),/Only selected devices are listed below/);
+ assert.equal(run('reviewSeedIds.size'),2,'matching a list immediately updates the topology');
+ assert.match(text(get('group-name-status')),/Reviewing 2 devices now/);
  selectedChecks()[1].checked=false;selectedChecks()[1].onchange();assert.equal(selectedChecks().length,1);
+ assert.equal(run('reviewSeedIds.size'),1);assert(!run('reviewGroupIds.has("host:host-1")'),'other hosts on the same Leaf are excluded');
+ const hostEdge=get('architecture').children.find(e=>e.attrs['data-link-scope']==='selected-host');assert.equal(hostEdge.attrs['data-count'],1);assert.match(text(hostEdge),/Selected-host connections/);
+ assert(get('architecture').children.some(e=>e.attrs['data-link-scope']==='shared-upstream'&&text(e).includes('Shared upstream links')));
+ assert(run('topology.capacity.find(c=>N.get(c.node).description==="box-a-0").downlink_ports===2'),'shared-switch capacity keeps the unselected host contribution');
+ assert(run('reviewSwitch([...groups.values()].find(g=>g.label==="box-a-0")).down.length===1'),'diagram downlinks contain selected-host connections only');
+
  get('group-list-view').value='all';get('group-list-view').onchange();assert(selectedChecks().length>2);
  get('group-device-input').value='host-1';get('group-device-input').oninput();assert.equal(selectedChecks().length,1);
  selectedChecks()[0].checked=true;selectedChecks()[0].onchange();
  get('group-device-input').value='';get('group-list-view').value='selected';get('group-list-view').onchange();assert.equal(selectedChecks().length,2);assert(selectedChecks().every(e=>e.checked));
- assert.equal(run('draftReviewNodes.size'),2);get('apply-group-review').onclick();
+ assert.equal(run('draftReviewNodes.size'),2);
  assert.equal(run('reviewSeedIds.size'),2);assert.equal(run('reviewGroupIds.size'),9,'two hosts, their Leaf, four Spines and two Cores');assert.equal(architectureDevices().length,7);hostToggle().onclick();assert.equal(hostCards().length,2);hostToggle().onclick();
  assert.match(text(get('group-review-status')),/2 selected devices.*1 direct review items/);
  assert.match(text(get('group-review-status')),/shared upstream review items/);
@@ -209,6 +216,15 @@ if(process.argv[3].startsWith('capacity-')){
  named('box-c-0').onclick();named('box-b-0').onclick();named('box-a-0').onclick();get('architecture-overview').onclick();
  assert.equal(cards().length,10);assert(get('architecture-back').disabled);assert(get('switch-selection').hidden);
 }else if(process.argv[3]==='field'){
+ get('group-review').open=true;get('group-review').ontoggle();get('group-device-input').value='HGX[390-443]';get('group-select-names').onclick();
+ const rangeStats=descendants(get('architecture')).find(e=>e.className==='architecture-tier-ports architecture-host-stats');
+ assert.equal(rangeStats.attrs['data-hosts'],54);assert.match(text(rangeStats),/Selected group/);assert.match(text(hostToggle()),/Expand hosts \(54\)/);
+ assert(!text(get('architecture')).includes('639 named hosts'));assert(!text(get('architecture')).includes('ungrouped adapters'));
+ const rangeHosts=run('[...groups.values()].filter(g=>g.kind!=="Switch"&&groupInReview(g)).map(g=>g.label)');assert.equal(rangeHosts.length,54);assert(rangeHosts.every(name=>/^HGX(39\d|4[0-3]\d|44[0-3])$/.test(name)));
+ const rangeNodes=run('[...reviewNodes]');const rangeSet=new Set(rangeNodes);
+ const rangeData=run('D.links');const rangePorts=new Set(),rangeAdapters=new Set();for(const link of rangeData)for(const end of [link.a,link.b])if(rangeSet.has(end.node)){rangeAdapters.add(end.node);rangePorts.add(end.node+':'+end.port);}
+ assert.equal(rangeStats.attrs['data-adapters'],rangeAdapters.size);assert.equal(rangeStats.attrs['data-ports'],rangePorts.size);
+ get('clear-group-review').onclick();get('group-review').open=false;
  get('group-review').open=true;get('group-review').ontoggle();
  get('group-device-input').value='__stale_search__';get('group-device-input').oninput();run('groupPickerPage=80');
  get('group-device-input').value='HGX[082,138,609,619,654],HGX[390-443]';get('group-select-names').onclick();
@@ -217,7 +233,7 @@ if(process.argv[3].startsWith('capacity-')){
  assert.equal(run('new Set([...draftReviewNodes].map(id=>membership.get(id))).size'),59);assert.equal(previewChecks().length,40);assert(previewChecks().every(e=>e.checked));
  const previewNext=descendants(get('group-device-list')).find(e=>e.tag==='button'&&e.textContent==='Next');previewNext.onclick();assert.equal(previewChecks().length,19);assert(previewChecks().every(e=>e.checked));
  previewChecks()[0].checked=false;previewChecks()[0].onchange();assert.equal(previewChecks().length,18);assert.match(text(get('group-draft-status')),/58 devices selected/);
- assert.equal(run('reviewNodes.size'),0);get('group-clear-draft').onclick();assert.equal(get('group-list-view').value,'all');assert.equal(run('draftReviewNodes.size'),0);get('group-review').open=false;
+ assert.equal(run('reviewSeedIds.size'),58);get('group-clear-draft').onclick();assert.equal(run('reviewNodes.size'),0);assert.equal(get('group-list-view').value,'all');assert.equal(run('draftReviewNodes.size'),0);get('group-review').open=false;
  hostToggle().onclick();
  const hgxSearch=descendants(get('architecture')).find(e=>e.attrs['aria-label']==='Find overview host');hgxSearch.value='HGX082';hgxSearch.oninput();
  namedCard('HGX082').onclick();assert.match(text(get('selection-counts')),/8 network adapters.*29 reported connection records \(28 Active, 1 not Active/);
@@ -231,7 +247,7 @@ if(process.argv[3].startsWith('capacity-')){
  const resetHostSearch=descendants(get('architecture')).find(e=>e.attrs['aria-label']==='Find overview host');resetHostSearch.value='';resetHostSearch.oninput();hostToggle().onclick();
  const anomalousHosts=run('[...new Set(findings.filter(f=>f.host).map(f=>f.host))]');
  get('group-review').open=true;get('group-review').ontoggle();
- get('group-device-input').value=anomalousHosts.slice(0,2).join('\n');get('group-select-names').onclick();get('apply-group-review').onclick();
+ get('group-device-input').value=anomalousHosts.slice(0,2).join('\n');get('group-select-names').onclick();
  assert.equal(run('reviewSeedIds.size'),2);assert.match(text(get('issues-title')),/selected group/);
  assert(run('findings.filter(f=>f.host&&groupFindingRelation(f)).every(f=>reviewSeedIds.has("host:"+f.host.toLowerCase()))'));
  assert(architectureDevices().length<152,'selected host group excludes unrelated Leaf branches');

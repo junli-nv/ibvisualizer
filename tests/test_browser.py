@@ -42,7 +42,6 @@ class BrowserTests(unittest.TestCase):
             self.assertEqual(page.locator('#group-list-view').input_value(), 'selected')
             self.assertEqual(page.locator('#group-device-list input').count(), 2)
             self.assertEqual(page.locator('#group-device-list input:checked').count(), 2)
-            page.locator('#apply-group-review').click()
             self.assertIn('2 selected devices', page.locator('#group-review-status').inner_text())
             page.locator('#clear-group-review').click()
             self.assertFalse(errors,errors)

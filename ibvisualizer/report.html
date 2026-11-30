@@ -9,11 +9,11 @@
 <p class="note">Select hosts, adapters or switches. The diagram and Potential issues will cover these devices and their upstream switches, including suggested missing uplinks. Other hosts and other branches are excluded. This reviews observed wiring and capacity, not live traffic or reachability.</p>
 <label>Find or select devices<textarea id="group-device-input" rows="3" placeholder="Search: HGX082 or HGX
 List: HGX[082,138,609,619,654],HGX[390-443]"></textarea></label>
-<p class="note">Type part of a name or GUID to search, then check devices. Or enter names separated by commas or new lines, including Slurm-style lists, and click Select matches. Lists require exact matches; leading zeros are preserved.</p>
+<p class="note">Type part of a name or GUID to search, then check devices. Or enter names separated by commas or new lines, including Slurm-style lists, and click Select matches. Lists require exact matches; leading zeros are preserved. Matching a list or changing a checkbox immediately updates the diagram and issues.</p>
 <button id="group-select-names">Select matches</button><p id="group-name-status" role="status"></p>
 <label>List view <select id="group-list-view"><option value="all">All devices</option><option value="selected">Selected devices only</option></select></label>
 <h3 id="group-device-list-title">All candidate devices</h3><div id="group-device-list"></div><p id="group-draft-status" role="status"></p>
-<button id="apply-group-review" disabled>Review selected devices</button><button id="group-clear-draft">Clear selection</button>
+<button id="group-clear-draft">Clear selection</button>
 </details><button id="clear-group-review" hidden>Clear group filter</button></div>
 <p id="group-review-status" class="note" role="status"></p>
 <div class="architecture-navigation"><button id="architecture-back" disabled>Back</button><button id="architecture-overview" disabled>Full overview</button><nav id="architecture-trail" aria-label="Topology browsing path"></nav></div>

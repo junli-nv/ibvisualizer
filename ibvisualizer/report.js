@@ -467,7 +467,9 @@ function drawArchitecture(){
   const row=el("div",null,root);row.className="architecture-connector";
   el("span","↓",row).className="architecture-arrow";
   const count=edgeCounts.get(upper+":"+lower)||0;
-  el("span",count?count.toLocaleString()+" observed connections":"No connection observed",row);
+  const kind=lower===-1?'selected-host':'shared-upstream';
+  if(reviewNodes.size){row.setAttribute("data-link-scope",kind);row.setAttribute("data-count",count);}
+  el("span",(count?count.toLocaleString()+" observed connections":"No connection observed")+(reviewNodes.size?(kind==='selected-host'?" · Selected-host connections":" · Shared upstream links"):""),row);
  };
  const allHosts=[...groups.values()].filter(g=>g.kind!=="Switch"&&!g.nodes.every(n=>n.internal));
  const hosts=allHosts.filter(g=>groupInPlane(g)&&groupInReview(g));
@@ -491,7 +493,7 @@ function drawArchitecture(){
   const title=el("div",null,row);title.className="architecture-tier-title";el("h3","Hosts",title);
   el("span",named.toLocaleString()+" named hosts"+(hosts.length>named?" · "+(hosts.length-named)+" ungrouped adapters":""),title);
   const totalNamed=allHosts.filter(g=>g.kind==="Host").length;
-  const stats=el("div",(hostScope?hostScope+" connections only":"All observed connections")+" · "+hostAdapterIds.size.toLocaleString()+" connected adapters · "+hostPorts.size.toLocaleString()+" reported port connections"+(hostScope?" of "+allHostPorts.size.toLocaleString()+" overall":""),row);
+  const stats=el("div",(hostScope?hostScope+" connections only"+(reviewNodes.size?" · Selected group":""):reviewNodes.size?"Selected group · all units":"All observed connections")+" · "+hostAdapterIds.size.toLocaleString()+" connected adapters · "+hostPorts.size.toLocaleString()+" reported port connections"+(hostScope?" of "+allHostPorts.size.toLocaleString()+" overall":""),row);
   stats.className="architecture-tier-ports architecture-host-stats";
   stats.setAttribute("data-adapters",hostAdapterIds.size);stats.setAttribute("data-hosts",named);stats.setAttribute("data-ports",hostPorts.size);stats.setAttribute("data-total-ports",allHostPorts.size);
   if(hostScope)el("p",named.toLocaleString()+" of "+totalNamed.toLocaleString()+" named hosts connect here. A host can connect to multiple units, so the host count may stay the same. Cards and connections below show "+hostScope+" only.",row).className="architecture-host-scope";
@@ -603,7 +605,9 @@ function drawFocusedArchitecture(g){
   const row=el("div",null,root);row.className="architecture-connector";el("span","↓",row).className="architecture-arrow";
   const count=new Set(items.flatMap(item=>item.links.map(link=>link.id))).size;
   const missing=items.reduce((n,item)=>n+item.missing,0);
-  el("span",count+" observed connections"+(missing?" · "+missing+" possible gaps":""),row);
+  const hostLinks=items.some(item=>item.links.some(l=>[l.a,l.b].some(e=>N.get(e.node)?.kind==='CA'&&!N.get(e.node)?.internal)));
+  const label=reviewNodes.size?(hostLinks?' · Selected-host connections':' · Shared upstream links'):'';
+  el("span",count+" observed connections"+label+(missing?" · "+missing+" possible gaps":""),row);
  };
  const up=[...near.up.values()],down=[...near.down.values()],other=[...near.other.values()];
  if(up.length){tier("up",heading(up),up,groupLayer(up[0].g));connector(up);}
@@ -639,7 +643,7 @@ function drawSelectedNeighbors(upStart=0,downStart=0){
    (a.missing+a.links.filter(l=>!l.active||!l.reciprocal||l.conflict).length)||compare(groups.get(a.id).label,groups.get(b.id).label));
   const container=el("div",null,columns);container.className="neighbor-column";
   const observed=items.filter(item=>item.links.length).length,suggested=items.length-observed;
-  el("h3",(isHost?"Connected Leaf / switches":up?"↑ Up connections":"↓ Down connections")+" · "+observed+" observed devices"+(suggested?" · "+suggested+" suggested peers":""),container);
+  el("h3",(isHost?"Connected Leaf / switches":reviewNodes.size?(up?"↑ Shared upstream connections":groupLayer(g)===0?"↓ Selected-host connections":"↓ Shared downstream connections"):up?"↑ Up connections":"↓ Down connections")+" · "+observed+" observed devices"+(suggested?" · "+suggested+" suggested peers":""),container);
   if(!items.length){el("p","No connection classified in this direction in this scan.",container);return;}
   pager(container,items.length,start,12,offset=>drawSelectedNeighbors(up?offset:upStart,up?downStart:offset));
   const cards=el("div",null,container);cards.className="neighbor-cards";

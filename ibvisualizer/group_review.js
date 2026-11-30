@@ -41,7 +41,7 @@ function drawGroupStatus(){
  const direct=items.filter(f=>groupFindingRelation(f)==='direct').length;
  const switches=[...reviewGroupIds].filter(id=>!reviewSeedIds.has(id)&&groups.get(id).kind==='Switch').length;
  if(!reviewSeedIds.size){status.textContent='No selected devices connect in this scope. Change Scope or clear the group filter.';return;}
- status.textContent=reviewSeedIds.size+' selected devices in scope · '+switches+' upstream switches · '+direct+' direct review items · '+(items.length-direct)+' shared upstream review items. Shared-switch findings may affect this group; they are not confirmed faults on the selected hosts. Diagram port counts cover connections within this group. Shared capacity assessments use the whole switch. Unknown roles may limit upstream tracing.';
+ status.textContent=reviewSeedIds.size+' selected devices in scope · '+switches+' upstream switches · '+direct+' direct review items · '+(items.length-direct)+' shared upstream review items. Shared-switch findings may affect this group; they are not confirmed faults on the selected hosts. Host–Leaf connections belong to the selected hosts only. Upstream links are shared, not per-host traffic paths. Diagram port counts cover this group; capacity assessments use the whole switch. Unknown roles may limit upstream tracing.';
 }
 function deviceListInput(value){return /[\[\],;\r\n]/.test(value);}
 function deviceMatchesQuery(g,query){return !query||g.label.toLowerCase().includes(query)||g.nodes.some(n=>n.id.toLowerCase().includes(query)||n.description.toLowerCase().includes(query));}
@@ -57,14 +57,14 @@ function renderGroupPicker(){
  for(const g of candidates.slice(groupPickerPage,groupPickerPage+40)){
   const label=el('label',null,list),check=el('input',null,label);check.type='checkbox';check.checked=g.nodes.some(n=>draftReviewNodes.has(n.id));check.setAttribute('data-group',g.id);
   el('span',(g.kind==='Switch'?'Switch · ':'Host / adapter · ')+g.label,label);
-  check.onchange=()=>{for(const n of g.nodes)if(check.checked)draftReviewNodes.add(n.id);else draftReviewNodes.delete(n.id);if(selectedOnly)renderGroupPicker();else updateGroupDraft();};
+  check.onchange=()=>{for(const n of g.nodes)if(check.checked)draftReviewNodes.add(n.id);else draftReviewNodes.delete(n.id);applyDeviceSelection();if(selectedOnly)renderGroupPicker();else updateGroupDraft();};
  }
- if(!candidates.length)el('p',selectedOnly&&!draftReviewNodes.size?(deviceListInput(value)?'List entered. Click Select matches to preview the selected devices.':'No devices selected. Switch to All devices to add devices.'):selectedOnly?'No selected device matches this search.':'No matching device in this snapshot.',root);
+ if(!candidates.length)el('p',selectedOnly&&!draftReviewNodes.size?(deviceListInput(value)?'List entered. Click Select matches to review these devices.':'No devices selected. Switch to All devices to add devices.'):selectedOnly?'No selected device matches this search.':'No matching device in this snapshot.',root);
  updateGroupDraft();
 }
 function updateGroupDraft(){
  const count=new Set([...draftReviewNodes].map(id=>membership.get(id)).filter(Boolean)).size;
- $('group-draft-status').textContent=count+' devices selected';$('apply-group-review').disabled=!count;
+ $('group-draft-status').textContent=count?count+' devices selected · Diagram and issues updated':'No group filter · Showing all devices in scope';
 }
 function expandDeviceList(input,limit=10000){
  const tokens=[];let token='',depth=0;
@@ -110,7 +110,13 @@ function selectDeviceMatches(){
  if(unmatched.length||ambiguous.length||!names.length){message.textContent=[!names.length?'Enter device names, GUIDs or hostlists such as HGX[082,138,390-443].':'',unmatched.length?'Not found: '+unmatched.join(', '):'',ambiguous.length?'Ambiguous; use GUIDs: '+ambiguous.join(', '):''].filter(Boolean).join(' ');return;}
  draftReviewNodes=resolved;groupPickerPage=0;$('group-device-input').value='';$('group-list-view').value='selected';
  const count=new Set([...resolved].map(id=>membership.get(id))).size;
- message.textContent=(isList?'All '+names.length+' entries matched. ':count+' matching devices selected. ')+'Only selected devices are listed below. Click Review selected devices to update the diagram and issues.';renderGroupPicker();
+ message.textContent=(isList?'All '+names.length+' entries matched. ':count+' matching devices selected. ')+'Reviewing '+count+' devices now. Diagram and issues updated.';applyDeviceSelection();renderGroupPicker();
+}
+function applyDeviceSelection(){
+ reviewNodes=new Set(draftReviewNodes);topologyHistory.length=0;selected=null;
+ $('finding-filter').value='';$('search').value='';$('connection-view').value='all';
+ $('evidence-panel').open=false;$('evidence-panel').hidden=true;
+ draw();
 }
 function initializeGroupReview(){
  $('group-list-view').value='all';
@@ -118,16 +124,11 @@ function initializeGroupReview(){
  $('group-device-input').oninput=()=>{
   groupPickerPage=0;const value=$('group-device-input').value.trim();
   if(value)$('group-list-view').value=deviceListInput(value)?'selected':'all';
-  $('group-name-status').textContent=!value?'':deviceListInput(value)?'Device list entered. Click Select matches to validate and preview the selection.':'Search results below. Check devices to add them, or click Select matches to replace the selection with these results.';
+  $('group-name-status').textContent=!value?'':deviceListInput(value)?'Device list entered. Click Select matches to validate and review it.':'Search results below. Check devices to add them, or click Select matches to replace the selection with these results.';
   renderGroupPicker();
  };
  $('group-select-names').onclick=selectDeviceMatches;
- $('group-clear-draft').onclick=()=>{draftReviewNodes.clear();$('group-name-status').textContent='';$('group-list-view').value='all';$('group-device-input').value='';groupPickerPage=0;renderGroupPicker();};
- $('apply-group-review').onclick=()=>{
-  if(!draftReviewNodes.size)return;
-  reviewNodes=new Set(draftReviewNodes);topologyHistory.length=0;selected=null;$('finding-filter').value='';$('search').value='';$('connection-view').value='all';
-  $('evidence-panel').open=false;$('evidence-panel').hidden=true;$('group-review').open=false;draw();
- };
+ $('group-clear-draft').onclick=()=>{draftReviewNodes.clear();$('group-name-status').textContent='';$('group-list-view').value='all';$('group-device-input').value='';groupPickerPage=0;applyDeviceSelection();renderGroupPicker();};
  $('clear-group-review').onclick=()=>{reviewNodes.clear();draftReviewNodes.clear();topologyHistory.length=0;selected=null;$('evidence-panel').hidden=true;$('evidence-panel').open=false;$('group-list-view').value='all';$('group-device-input').value='';groupPickerPage=0;draw();renderGroupPicker();};
  $('group-review').ontoggle=()=>{if($('group-review').open){draftReviewNodes=new Set(reviewNodes);$('group-list-view').value=reviewNodes.size?'selected':'all';$('group-device-input').value='';groupPickerPage=0;renderGroupPicker();}};
 }
