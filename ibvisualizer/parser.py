@@ -1,5 +1,6 @@
 """Parse node-by-node iblinkinfo without discarding unknown input."""
 import re
+from collections import Counter, defaultdict
 
 HEADER = re.compile(r'^(CA|Switch|Router):\s*(.*):\s*$')
 GUID = re.compile(r'^(0x[0-9a-fA-F]+)\s+(.+)$')
@@ -7,7 +8,34 @@ ROW = re.compile(
     r'^\s*(?:(0x[0-9a-fA-F]+)\s+)?(\d+)\s+(\d+)\[([^]]*)\]'
     r'\s*==\(\s*(.*?)\s*\)==>\s*(?:(\d+)\s+)?(\d*)\[([^]]*)\]'
     r'\s*"([^"]*)"\s*\((.*?)\)\s*$')
-HOST = re.compile(r'^(.*?)\s+(HCA-\d+|mlx\d+_\d+)$', re.I)
+HOST = re.compile(r'^(.*?)\s+(HCA-\d+|mlx\d+_\d+|rdma_\d+)$', re.I)
+
+
+def normalize_hosts(snapshot):
+    """Group explicit adapter names only when the host name is unambiguous."""
+    candidates = defaultdict(list)
+    for node in snapshot['nodes']:
+        match = HOST.match(node['description']) if node['kind'] == 'CA' else None
+        node['host'], node['adapter'] = match.groups() if match else (None, None)
+        node['host_candidate'] = node['host']
+        node['host_ambiguous'] = False
+        if node['host']:
+            candidates[node['host'].casefold()].append(node)
+    for host, nodes in candidates.items():
+        slots = Counter(n['adapter'].casefold() for n in nodes)
+        if host not in ('localhost', 'localhost.localdomain', 'unknown', '(none)') and max(slots.values()) == 1:
+            continue
+        for node in nodes:
+            node['host'] = None
+            node['host_ambiguous'] = True
+        finding = dict(category='identity', severity='warning', status='ambiguous-host',
+                       host_candidate=nodes[0]['host_candidate'],
+                       nodes=sorted(n['id'] for n in nodes),
+                       message='Ambiguous host name; adapters kept separate by GUID')
+        if finding not in snapshot['issues']:
+            snapshot['issues'].append(finding)
+        snapshot['coverage'] = 'partial'
+    return snapshot
 
 def guid(value):
     return "0x" + format(int(value, 16), "016x")
@@ -119,7 +147,7 @@ def parse(text, source="input"):
         for peer in peers.get(endpoint, set()):
             if peer in ports and endpoint not in peers.get(peer, set()):
                 issue("Peer does not confirm this connection", record)
-    return dict(schema_version=1, source=source,
+    return normalize_hosts(dict(schema_version=1, source=source,
         coverage="partial" if issues else "observed-fabric",
         nodes=list(nodes.values()), ports=list(ports.values()),
-        links=list(links.values()), issues=issues)
+        links=list(links.values()), issues=issues))

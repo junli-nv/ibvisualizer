@@ -1,17 +1,59 @@
 <!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>IBVisualizer · Fabric topology</title><style>/*STYLE*/</style>
-<header><div><small>INFINIBAND / OBSERVED FABRIC</small><h1>IBVisualizer</h1>
-<p id="meta"></p></div><div id="stats"></div></header>
-<main><section class="toolbar"><label>Search devices, GUIDs, HCAs or peer ports
-<input id="search" placeholder="e.g. GPU-09, CL-01, 0xfc..."></label>
-<label><input id="internal" type="checkbox">Show internal aggregation nodes</label>
-<button id="reset">Clear selection</button></section>
-<p class="note">Lines show discovered adjacency. Bundles aggregate parallel links; click for exact ports. Down does not imply a fault. Layout does not represent forwarding routes.</p>
-<section class="graph"><svg id="graph" aria-label="IB connectivity topology"></svg></section>
-<section><h2 id="detail-title">Select a device or bundle to inspect wiring</h2>
-<div id="portmap"></div><div id="detail"></div></section>
-<section><h2>Wiring checks and data integrity</h2>
-<p class="note">Wiring intent, baseline changes and inferred patterns are separate evidence. Without an approved plan, design compliance is unknown.</p>
-<div id="findings"></div></section></main>
-<script id="data" type="application/json">/*DATA*/</script><script>/*SCRIPT*/</script></html>
+<title>IBVisualizer · Wiring overview</title><style>/*STYLE*/</style>
+<header><div><small>IBLINKINFO / OFFLINE</small><h1>IBVisualizer</h1><p>Explore the fabric. Select a device to follow its connections.</p></div></header>
+<main>
+<section id="architecture-panel">
+<div class="architecture-heading"><h2 id="architecture-title">Fabric architecture</h2><label>Scope <select id="plane-filter"><option value="">All units / components</option></select></label></div>
+<div class="group-review-bar"><details id="group-review"><summary>Choose a device group to review</summary>
+<p class="note">Select hosts, adapters or switches. The diagram and Potential issues will cover these devices and their upstream switches, including suggested missing uplinks. Other hosts and other branches are excluded. This reviews observed wiring and capacity, not live traffic or reachability.</p>
+<label>Find or select devices<textarea id="group-device-input" rows="3" placeholder="Search: HGX082 or HGX
+List: HGX[082,138,609,619,654],HGX[390-443]"></textarea></label>
+<p class="note">Type part of a name or GUID to search, then check devices. Or enter names separated by commas or new lines, including Slurm-style lists, and click Select matches. Lists require exact matches; leading zeros are preserved.</p>
+<button id="group-select-names">Select matches</button><p id="group-name-status" role="status"></p>
+<label>List view <select id="group-list-view"><option value="all">All devices</option><option value="selected">Selected devices only</option></select></label>
+<h3 id="group-device-list-title">All candidate devices</h3><div id="group-device-list"></div><p id="group-draft-status" role="status"></p>
+<button id="apply-group-review" disabled>Review selected devices</button><button id="group-clear-draft">Clear selection</button>
+</details><button id="clear-group-review" hidden>Clear group filter</button></div>
+<p id="group-review-status" class="note" role="status"></p>
+<div class="architecture-navigation"><button id="architecture-back" disabled>Back</button><button id="architecture-overview" disabled>Full overview</button><nav id="architecture-trail" aria-label="Topology browsing path"></nav></div>
+<p id="architecture-summary" class="note"></p>
+<div id="architecture" aria-label="Centered Core Spine Leaf Hosts architecture"></div>
+<p class="note architecture-key">Switch cards: ↑ Up ports · ↓ Down ports. Host cards show network adapters. Switch port counts include connections that are not Active. Red means high-priority risk, including a potential capacity bottleneck; it does not mean measured congestion. Yellow means other review items. Dashed cards are suggested peers, not observed connections.</p>
+</section>
+<section class="simple-toolbar">
+<label>Connection details <select id="connection-view"><option value="all" selected>All layers / unresolved</option><option value="leaf-spine">Leaf ↔ Spine</option><option value="host-leaf">Host ↔ Leaf</option><option value="spine-core">Spine ↔ Core</option></select></label>
+<label>Switch <select id="focus-switch"><option value="">All switches in view</option></select></label>
+<button id="reset">Overview</button>
+</section>
+<section id="switch-selection" hidden>
+<h2 id="selection-title">Selected switch connections</h2>
+<p id="selection-counts"></p><div id="host-adapters" hidden></div><div id="selected-neighbors"></div>
+<details id="selection-sketch" class="selection-sketch"><summary>Selected switch diagram</summary>
+<div class="simple-overview">
+<h2 id="simple-title">Wiring overview</h2><p id="simple-verdict"></p>
+<svg id="simple-graph" aria-label="Simple uplink and downlink overview"></svg>
+<p id="simple-name" class="note"></p>
+<div class="simple-legend"><span class="legend-green">● No warning here</span><span class="legend-amber">● Connection state / mapping to review</span><span class="legend-red">● High-priority potential capacity bottleneck</span></div>
+</div></details>
+</section>
+<section id="issues-panel"><h2 id="issues-title">Potential issues · whole fabric</h2><p id="issues-summary"></p>
+<label>Show <select id="finding-filter"><option value="">All review items</option><option value="inferred">Pattern-based warnings</option><option value="expected">Wiring-plan differences</option><option value="observation">Connections not Active</option><option value="baseline">Changes since earlier scan</option><option value="identity">Device-name questions</option></select></label>
+<div id="findings"></div>
+<details id="evidence-panel" class="panel" hidden><summary>Selected connection records</summary>
+<div id="connectivity"></div><div id="capacity"></div>
+<h2 id="detail-title">Select a block to inspect its connections</h2><div id="portmap"></div><div id="detail"></div>
+</details>
+<details id="advanced-view" class="panel"><summary>Collection info and advanced settings</summary>
+<p class="note">Use the diagram and Potential issues above for wiring checks. This section explains the imported data and controls device grouping.</p>
+<section><h2>Collection info</h2><p class="note">These totals describe the entire imported snapshot, regardless of the selected device or scope.</p>
+<p id="meta"></p><div id="stats"></div><p id="state-summary" class="note"></p></section>
+<section><h2>Check coverage</h2><p class="note" id="check-coverage"></p>
+<p class="note">Layers and suggested missing connections are inferred from the scan. They are not an approved wiring plan. An unobserved connection does not prove a missing cable.</p></section>
+<section><h2>Advanced settings</h2>
+<label><input id="chassis" type="checkbox" checked>Group switch units into physical switches</label>
+<p class="note">Uses structured device names to group units such as U1–U4. Uncheck to show each switch GUID separately. Grouping is inferred; specify known Core, Spine or Leaf roles with --roles.</p>
+<label class="source-search">Search source port records<input id="search" type="search" placeholder="Device name, GUID or port record"></label>
+<p class="note">Search opens matching source records in Selected connection records above, limited to the selected device, scope and connection type.</p></section>
+</details></section>
+</main><script id="data" type="application/json">/*DATA*/</script><script>/*SCRIPT*/</script></html>

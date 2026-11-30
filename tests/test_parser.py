@@ -3,6 +3,24 @@ from fixture import fabric
 from ibvisualizer.parser import parse
 
 class ParserTests(unittest.TestCase):
+    def test_rdma_names_group_without_equating_other_naming_families(self):
+        s = parse(fabric().replace('HCA-1', 'rdma_0').replace('HCA-2', 'rdma_1'))
+        self.assertEqual(len({n['host'] for n in s['nodes'] if n['host']}), 3)
+        self.assertEqual({n['adapter'] for n in s['nodes'] if n['host']}, {'rdma_0', 'rdma_1'})
+
+    def test_generic_and_duplicate_adapter_host_names_stay_separate(self):
+        for text in (fabric().replace('demo-01', 'localhost'),
+                     fabric().replace('demo-02', 'demo-01')):
+            with self.subTest(text=text):
+                s = parse(text)
+                ambiguous = [n for n in s['nodes'] if n['host_ambiguous']]
+                self.assertTrue(ambiguous)
+                self.assertTrue(all(n['host'] is None and n['host_candidate'] for n in ambiguous))
+                self.assertTrue(any(i['category'] == 'identity' for i in s['issues']))
+                from ibvisualizer.parser import normalize_hosts
+                original_issues = list(s['issues'])
+                self.assertEqual(normalize_hosts(s)['issues'], original_issues)
+
     def test_bidirectional_dedup_and_down_ports(self):
         s = parse(fabric())
         self.assertEqual(len(s["nodes"]), 8)

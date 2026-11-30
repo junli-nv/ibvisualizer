@@ -1,0 +1,139 @@
+"""Exercise generated report interactions without launching a browser."""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from fixture import fabric
+from ibvisualizer.checks import consistency, operational
+from ibvisualizer.parser import parse
+from ibvisualizer.render import render
+from ibvisualizer.topology import infer
+from test_topology import network, two_tier
+
+
+@unittest.skipUnless(shutil.which('node'), 'optional Node DOM harness')
+class JavascriptTests(unittest.TestCase):
+    def test_host_adapter_counts_do_not_sum_unit_port_records(self):
+        names = {'h%d' % i: ('CA', 'HGX082 rdma_%d' % i) for i in range(8)}
+        edges = []
+        for unit in range(1, 5):
+            spine = 's%d' % unit
+            names[spine] = ('Switch', 'MF0;spine:model/U%d' % unit)
+            for adapter in range(8):
+                leaf = 'l%d-%d' % (adapter, unit)
+                names[leaf] = ('Switch', 'MF0;leaf-%d:model/U%d' % (adapter, unit))
+                edges.append((leaf, 1, spine, adapter + 1))
+                if adapter != 7 or unit == 1:
+                    edges.append(('h%d' % adapter, unit, leaf, 10))
+        text, ids = network(names, edges)
+        snapshot = parse(text)
+        for link in snapshot['links']:
+            if ids['h7'] in (link['a']['node'], link['b']['node']):
+                link['active'] = False
+                for record in link['observations']:
+                    record['state'] = 'Initialize'
+        roles = {ids[name]: 'spine' if name.startswith('s') else 'leaf' for name, (kind, _) in names.items() if kind == 'Switch'}
+        snapshot['checks'] = consistency(snapshot) + operational(snapshot) + infer(snapshot, roles)['findings']
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'host.html'; path.write_text(render(snapshot))
+            result = subprocess.run(['node', str(Path(__file__).with_name('report_harness.js')), str(path), 'host-count'], capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_capacity_badges_distinguish_high_risk_balanced_and_unknown_rates(self):
+        names = {'leaf': ('Switch', 'capacity-leaf'), 'spine': ('Switch', 'capacity-spine')}
+        names.update({'h%d' % i: ('CA', 'host-%d HCA-1' % i) for i in range(32)})
+        edges = [('leaf', p + 1, 'spine', p + 1) for p in range(16)]
+        edges += [('leaf', 100 + p, 'h%d' % p, 1) for p in range(32)]
+        text, ids = network(names, edges)
+        for mode in ('capacity-high', 'capacity-balanced', 'capacity-unknown'):
+            snapshot = parse(text)
+            if mode != 'capacity-high':
+                for link in snapshot['links']:
+                    if ids['spine'] not in (link['a']['node'], link['b']['node']):
+                        for record in link['observations']:
+                            record['reported_rate_gbps'] = 106.25 if mode == 'capacity-balanced' else None
+            snapshot['checks'] = consistency(snapshot) + operational(snapshot)
+            snapshot['checks'] += infer(snapshot)['findings']
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / 'capacity.html'; path.write_text(render(snapshot))
+                result = subprocess.run(['node', str(Path(__file__).with_name('report_harness.js')), str(path), mode],
+                                        capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_same_layer_connection_is_not_hidden_by_focused_hierarchy(self):
+        text, _ = two_tier(extra=[('l0', 31, 'l1', 31)])
+        snapshot = parse(text); snapshot['checks'] = consistency(snapshot) + operational(snapshot)
+        snapshot['checks'] += infer(snapshot)['findings']
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'lateral.html'; path.write_text(render(snapshot))
+            result = subprocess.run(['node', str(Path(__file__).with_name('report_harness.js')), str(path), 'lateral'],
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_simple_diagram_hides_details_and_opens_only_problem_connections(self):
+        text, ids = two_tier(removed=[('l0', 1, 's0', 1)])
+        snapshot = parse(text)
+        for link in snapshot['links']:
+            if {link['a']['node'], link['b']['node']} == {ids['l0'], ids['s1']}:
+                link['active'] = False
+                for record in link['observations']:
+                    record['state'] = 'Initialize'
+        snapshot['checks'] = consistency(snapshot) + operational(snapshot)
+        snapshot['checks'] += infer(snapshot)['findings']
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'simple.html'; path.write_text(render(snapshot))
+            result = subprocess.run(['node', str(Path(__file__).with_name('report_harness.js')), str(path), 'simple'],
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_three_layer_connection_views_and_leaf_counts(self):
+        names = {**{'l%d' % i: ('Switch', 'box-a-%d' % i) for i in range(4)},
+                 **{'s%d' % i: ('Switch', 'box-b-%d' % i) for i in range(4)},
+                 **{'c%d' % i: ('Switch', 'box-c-%d' % i) for i in range(2)},
+                 **{'h%d' % i: ('CA', 'host-%d HCA-1' % i) for i in range(8)}}
+        edges = [('l%d' % i, j + 1, 's%d' % j, i + 1) for i in range(4) for j in range(4)]
+        edges += [('s%d' % i, j + 20, 'c%d' % j, i + 1) for i in range(4) for j in range(2)]
+        edges += [('l%d' % (i // 2), 30 + i % 2, 'h%d' % i, 1) for i in range(8)]
+        text, _ = network(names, edges)
+        snapshot = parse(text)
+        ids = {n['description']: n['id'] for n in snapshot['nodes']}
+        for link in snapshot['links']:
+            if {link['a']['node'], link['b']['node']} in ({ids['box-b-0'], ids['box-c-0']}, {ids['box-b-1'], ids['box-c-1']}):
+                link['active'] = False
+                for record in link['observations']:
+                    record['state'] = 'Initialize'
+        snapshot['checks'] = consistency(snapshot) + operational(snapshot)
+        snapshot['checks'] += infer(snapshot)['findings']
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'layers.html'; path.write_text(render(snapshot))
+            for mode in ('layers', 'navigation', 'group'):
+                if mode == 'group':
+                    for link in snapshot['links']:
+                        if any(endpoint['node'] in (ids['host-0 HCA-1'], ids['host-7 HCA-1']) for endpoint in (link['a'], link['b'])):
+                            link['active'] = False
+                            for record in link['observations']:
+                                record['state'] = 'Initialize'
+                    snapshot['checks'] = consistency(snapshot) + operational(snapshot) + infer(snapshot)['findings']
+                    path.write_text(render(snapshot))
+                with self.subTest(mode=mode):
+                    result = subprocess.run(['node', str(Path(__file__).with_name('report_harness.js')), str(path), mode],
+                                            capture_output=True, text=True, timeout=30)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_small_and_large_report_navigation(self):
+        for mode in ('small', 'large'):
+            text = fabric(count=240 if mode == 'large' else 3)
+            if mode == 'large':
+                text = text.replace('HCA-1', 'rdma_0').replace('HCA-2', 'rdma_1')
+                text = text.replace('64[ ] ==( Down/', '999[ ] ==( Down/')
+            snapshot = parse(text)
+            snapshot['checks'] = consistency(snapshot) + operational(snapshot)
+            snapshot['checks'] += infer(snapshot)['findings']
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / 'report.html'
+                path.write_text(render(snapshot))
+                result = subprocess.run(['node', str(Path(__file__).with_name('report_harness.js')), str(path), mode],
+                                        capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

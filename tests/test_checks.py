@@ -2,9 +2,26 @@ import copy
 import unittest
 from fixture import fabric
 from ibvisualizer.parser import parse
-from ibvisualizer.checks import compare, consistency, intent
+from ibvisualizer.checks import compare, consistency, intent, operational
 
 class CheckTests(unittest.TestCase):
+    def test_rdma_swaps_are_checked_and_coverage_is_explicit(self):
+        snapshot = parse(fabric(swapped=True).replace('HCA-1', 'rdma_0').replace('HCA-2', 'rdma_1'))
+        self.assertEqual(len(consistency(snapshot)), 1)
+        self.assertEqual(snapshot['check_coverage']['checked_hosts'], 3)
+        snapshot = parse(fabric().replace('demo-01', 'localhost'))
+        consistency(snapshot)
+        self.assertEqual(snapshot['check_coverage']['ambiguous_adapters'], 2)
+        self.assertEqual(snapshot['check_coverage']['ungrouped_adapters'], 2)
+        self.assertEqual(snapshot['check_coverage']['recognized_hosts'], 2)
+
+    def test_initialize_peers_are_observations_and_idle_down_is_not_a_fault(self):
+        snapshot = parse(fabric().replace('Active/', 'Initialize/'))
+        findings = operational(snapshot)
+        self.assertEqual(len(findings), 6)
+        self.assertTrue(all(f['category'] == 'observation' and f['severity'] == 'warning' for f in findings))
+        self.assertEqual(operational(parse(fabric())), [])
+
     def setUp(self):
         self.good=parse(fabric())
         self.bad=parse(fabric(swapped=True))

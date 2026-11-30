@@ -1,4 +1,7 @@
 from pathlib import Path
+from contextlib import redirect_stdout
+import io
+import json
 import shlex
 import tempfile
 import unittest
@@ -8,6 +11,25 @@ from ibvisualizer.render import render
 from ibvisualizer.cli import main, parser
 
 class ReportTests(unittest.TestCase):
+    def test_compact_html_preserves_all_observation_evidence(self):
+        # A changed duplicate port must retain its earlier observation too.
+        snapshot = parse(fabric() + fabric().replace('106.25', '53.125'))
+        original = json.dumps(snapshot, sort_keys=True)
+        html = render(snapshot)
+        payload = json.loads(html.split('<script id="data" type="application/json">')[1].split('</script>')[0])
+        records = payload['ports'] + payload['extra_observations']
+        for expected, encoded in zip(snapshot['links'], payload['links']):
+            self.assertEqual(expected['observations'], [records[i] for i in encoded['observations']])
+        self.assertEqual(json.dumps(snapshot, sort_keys=True), original)
+
+    def test_non_active_links_have_nonzero_cli_status(self):
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()) as output:
+            path = Path(folder) / 'scan.txt'
+            path.write_text(fabric().replace('Active/', 'Initialize/'))
+            self.assertEqual(main(['--input', str(path)]), 1)
+            self.assertIn('Initialize=12', output.getvalue())
+            self.assertIn('[observation / warning]', output.getvalue())
+
     def test_untrusted_html_is_data_not_markup(self):
         snapshot=parse(fabric())
         payload='</script><img src=x onerror=alert(1)>'

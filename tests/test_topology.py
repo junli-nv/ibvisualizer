@@ -1,0 +1,237 @@
+"""Build-stage hierarchy, wiring hypotheses and explicit role constraints."""
+from collections import defaultdict
+from contextlib import redirect_stdout, redirect_stderr
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from ibvisualizer.cli import main
+from ibvisualizer.parser import parse
+from ibvisualizer.topology import infer
+
+
+def network(names, edges):
+    """Create real parser input with arbitrary names and explicit endpoint ports."""
+    ids = {name: i + 1 for i, name in enumerate(names)}
+    ports = defaultdict(list)
+    for a, ap, b, bp in edges:
+        ports[a].append((ap, b, bp)); ports[b].append((bp, a, ap))
+    lines = []
+    for name, (kind, description) in names.items():
+        prefix = '0x%016x ' % ids[name]
+        lines.append(kind + ': ' + (prefix if kind == 'Switch' else '') + description + ':')
+        for port, peer, peer_port in sorted(ports[name]):
+            lines.append((' ' + (prefix if kind == 'CA' else '') +
+                          '%d %d[ ] ==( 1X 212.5 Gbps Active/ LinkUp)==> %d %d[ ] "%s" ( )') %
+                         (ids[name], port, ids[peer], peer_port, names[peer][1]))
+    return '\n'.join(lines), {name: '0x%016x' % number for name, number in ids.items()}
+
+
+def two_tier(extra=(), removed=()):
+    # Misleading names deliberately say SPINE on the host-facing tier.
+    names = {**{'l%d' % i: ('Switch', 'wrong-SPINE-%d' % i) for i in range(4)},
+             **{'s%d' % i: ('Switch', 'wrong-LEAF-%d' % i) for i in range(4)},
+             **{'h%d' % i: ('CA', 'host-%d rdma_0' % i) for i in range(4)}}
+    edges = [('l%d' % i, j + 1, 's%d' % j, i + 1) for i in range(4) for j in range(4)]
+    edges += [('l%d' % i, 20, 'h%d' % i, 1) for i in range(4)]
+    edges = [edge for edge in edges if edge not in removed] + list(extra)
+    return network(names, edges)
+
+
+class TopologyTests(unittest.TestCase):
+    def test_topology_overrides_misleading_role_names(self):
+        text, ids = two_tier(); snapshot = parse(text); topology = infer(snapshot)
+        layers = {n['node']: n['layer'] for n in topology['switches']}
+        self.assertTrue(all(layers[ids['l%d' % i]] == 0 for i in range(4)))
+        self.assertTrue(all(layers[ids['s%d' % i]] == 1 for i in range(4)))
+        self.assertEqual(topology['findings'], [])
+
+    def test_hostless_leaf_keeps_access_and_upper_tier_alternatives(self):
+        text, ids = two_tier(removed=[('l0', 20, 'h0', 1)])
+        topology = infer(parse(text)); records = {n['node']: n for n in topology['switches']}
+        self.assertEqual(records[ids['l0']]['layer_alternatives'], [0, 2])
+        self.assertEqual(records[ids['l0']]['role_source'], 'inferred')
+
+    def test_stray_host_does_not_turn_spine_into_leaf(self):
+        text, ids = two_tier(extra=[('s0', 30, 'h0', 2)])
+        topology = infer(parse(text)); records = {n['node']: n for n in topology['switches']}
+        self.assertEqual(records[ids['s0']]['layer'], 1)
+        self.assertTrue(any(f['status'] == 'host-on-upper-tier' for f in topology['findings']))
+
+    def test_missing_spine_leaf_connection_is_hypothesis_with_unknown_ports(self):
+        text, ids = two_tier(removed=[('l0', 1, 's0', 1)])
+        topology = infer(parse(text))
+        gaps = [f for f in topology['findings'] if f['status'] == 'unobserved-peer-pattern']
+        self.assertEqual(len(gaps), 1)
+        self.assertEqual(set(gaps[0]['nodes']), {ids['l0'], ids['s0']})
+        self.assertIn('Unknown', gaps[0]['topology_evidence']['ports'])
+        self.assertNotIn('expected', gaps[0])
+
+    def test_same_layer_miswire_and_one_sided_evidence(self):
+        text, ids = two_tier(extra=[('l0', 31, 'l1', 31)])
+        snapshot = parse(text); topology = infer(snapshot)
+        self.assertTrue(any(f['status'] == 'layer-link-outlier' for f in topology['findings']))
+        link = next(l for l in snapshot['links'] if set(e['node'] for e in (l['a'], l['b'])) == {ids['l0'], ids['l1']})
+        link['reciprocal'] = False
+        topology = infer(snapshot)
+        self.assertEqual(topology['excluded_links'], 1)
+        self.assertFalse(any(f['status'] == 'layer-link-outlier' for f in topology['findings']))
+
+    def test_parallel_link_deficit_when_peer_is_still_connected(self):
+        extra = [('l%d' % i, 40 + j, 's%d' % j, 40 + i)
+                 for i in range(4) for j in range(4) if (i, j) != (0, 0)]
+        text, ids = two_tier(extra=extra)
+        topology = infer(parse(text))
+        deficits = [f for f in topology['findings'] if f['status'] == 'parallel-link-deficit']
+        self.assertEqual(len(deficits), 1)
+        self.assertEqual(set(deficits[0]['nodes']), {ids['l0'], ids['s0']})
+        self.assertEqual(deficits[0]['topology_evidence']['support'][0]['reference'], 2)
+
+    def test_no_host_anchor_keeps_hierarchy_unknown(self):
+        text, _ = network({'a': ('Switch', 'SPINE'), 'b': ('Switch', 'LEAF')}, [('a', 1, 'b', 1)])
+        snapshot = parse(text); topology = infer(snapshot)
+        self.assertEqual(topology['unresolved_switches'], 2)
+        self.assertTrue(all(n['layer'] is None for n in topology['switches']))
+
+    def test_manual_roles_win_and_persist_across_snapshot_import(self):
+        text, ids = two_tier(); snapshot = parse(text)
+        topology = infer(snapshot, {ids['l0']: 'core', ids['s0']: 'leaf'})
+        records = {n['node']: n for n in topology['switches']}
+        self.assertEqual(records[ids['l0']]['layer'], 2)
+        self.assertEqual(records[ids['s0']]['layer'], 0)
+        self.assertEqual(records[ids['l0']]['role_source'], 'specified')
+        self.assertEqual(infer(snapshot)['switches'], topology['switches'])
+        with self.assertRaises(ValueError):
+            infer(snapshot, {ids['h0']: 'spine'})
+        with self.assertRaises(ValueError):
+            infer(snapshot, {ids['l0']: 'router'})
+
+    def test_explicit_roles_override_misleading_chassis_name_hint(self):
+        text, ids = network({'a': ('Switch', 'MF0;wrong:model/U1'),
+                             'b': ('Switch', 'MF0;wrong:model/U2'),
+                             'h': ('CA', 'host HCA-1')}, [('a', 1, 'b', 1), ('a', 2, 'h', 1)])
+        topology = infer(parse(text), {ids['a']: 'leaf', ids['b']: 'spine'})
+        self.assertEqual(topology['link_counts']['external_switch'], 1)
+        self.assertEqual(topology['capacity'][0]['active_uplink_ports'], 1)
+
+    def test_leaf_port_count_ratio_and_zero_uplinks(self):
+        names = {'leaf': ('Switch', 'device-a'), 'spine': ('Switch', 'device-b')}
+        names.update({'h%d' % i: ('CA', 'h%d HCA-1' % i) for i in range(20)})
+        edges = [('leaf', p + 1, 'spine', p + 1) for p in range(16)]
+        edges += [('leaf', 40 + p, 'h%d' % p, 1) for p in range(20)]
+        text, ids = network(names, edges)
+        snapshot = parse(text); topology = infer(snapshot, {ids['leaf']: 'leaf', ids['spine']: 'spine'})
+        capacity = topology['capacity'][0]
+        self.assertEqual(capacity['active_uplink_ports'], 16)
+        self.assertEqual(capacity['active_downlink_ports'], 20)
+        self.assertEqual(capacity['active_port_ratio'], 1.25)
+        self.assertEqual(capacity['status'], 'potential-oversubscription')
+        self.assertEqual(capacity['risk_level'], 'high')
+        self.assertEqual(capacity['reported_capacity_ratio'], 1.25)
+        self.assertTrue(any(f['status'] == 'potential-oversubscription' and f['severity'] == 'error' for f in topology['findings']))
+        for link in snapshot['links']:
+            if ids['spine'] in (link['a']['node'], link['b']['node']):
+                link['active'] = False
+        capacity = infer(snapshot)['capacity'][0]
+        self.assertIsNone(capacity['active_port_ratio'])
+        self.assertEqual(capacity['status'], 'no-active-uplink')
+
+    def test_capacity_compares_rates_not_just_port_counts(self):
+        names = {'leaf': ('Switch', 'leaf'), 'spine': ('Switch', 'spine')}
+        names.update({'h%d' % i: ('CA', 'host-%d HCA-1' % i) for i in range(32)})
+        edges = [('leaf', p + 1, 'spine', p + 1) for p in range(16)]
+        edges += [('leaf', 100 + p, 'h%d' % p, 1) for p in range(32)]
+        text, ids = network(names, edges); snapshot = parse(text)
+        for link in snapshot['links']:
+            if ids['spine'] not in (link['a']['node'], link['b']['node']):
+                for record in link['observations']:
+                    record['reported_rate_gbps'] = 106.25
+        topology = infer(snapshot, {ids['leaf']: 'leaf', ids['spine']: 'spine'})
+        c = topology['capacity'][0]
+        self.assertEqual(c['active_port_ratio'], 2)
+        self.assertEqual(c['reported_capacity_ratio'], 1)
+        self.assertEqual(c['risk_level'], 'none')
+        self.assertFalse(any(f['status'] in ('potential-oversubscription', 'downlink-port-excess') for f in topology['findings']))
+        # Slower uplinks increase risk even without a port-count change.
+        for link in snapshot['links']:
+            if ids['spine'] in (link['a']['node'], link['b']['node']):
+                for record in link['observations']:
+                    record['reported_rate_gbps'] = 53.125
+        c = infer(snapshot)['capacity'][0]
+        self.assertEqual(c['reported_capacity_ratio'], 4)
+        self.assertEqual(c['risk_level'], 'high')
+        # Twice the lane width offsets twice the number of downlink ports.
+        for link in snapshot['links']:
+            if ids['spine'] in (link['a']['node'], link['b']['node']):
+                for record in link['observations']:
+                    record['width'] = 2
+                    record['reported_rate_gbps'] = 106.25
+        self.assertEqual(infer(snapshot)['capacity'][0]['reported_capacity_ratio'], 1)
+        # Missing rates must keep a count-only warning tentative.
+        for link in snapshot['links']:
+            if ids['spine'] not in (link['a']['node'], link['b']['node']):
+                for record in link['observations']:
+                    record['reported_rate_gbps'] = None
+        topology = infer(snapshot); c = topology['capacity'][0]
+        self.assertIsNone(c['reported_capacity_ratio'])
+        self.assertEqual(c['risk_level'], 'review')
+        self.assertTrue(any(f['status'] == 'downlink-port-excess' and f['severity'] == 'warning' for f in topology['findings']))
+
+    def test_spine_capacity_requires_an_observed_upper_tier(self):
+        names = {'spine': ('Switch', 'spine'), 'core': ('Switch', 'core')}
+        names.update({'l%d' % i: ('Switch', 'leaf-%d' % i) for i in range(20)})
+        edges = [('spine', p + 1, 'core', p + 1) for p in range(16)]
+        edges += [('spine', 100 + p, 'l%d' % p, 1) for p in range(20)]
+        text, ids = network(names, edges)
+        roles = {node: 'core' if name == 'core' else 'spine' if name == 'spine' else 'leaf' for name, node in ids.items()}
+        topology = infer(parse(text), roles)
+        c = next(c for c in topology['capacity'] if c['node'] == ids['spine'])
+        self.assertEqual(c['role'], 'spine'); self.assertEqual(c['reported_capacity_ratio'], 1.25)
+        self.assertEqual(c['risk_level'], 'high')
+        names.pop('core'); edges = [e for e in edges if e[2] != 'core']
+        text, ids = network(names, edges)
+        topology = infer(parse(text), {node: 'spine' if name == 'spine' else 'leaf' for name, node in ids.items()})
+        self.assertFalse(any(c['node'] == ids['spine'] for c in topology['capacity']))
+
+    def test_repeated_module_links_do_not_collapse_planes_or_hide_port_outlier(self):
+        names = {}
+        for unit in range(1, 5):
+            names['a%d' % unit] = ('Switch', 'MF0;box-a:model/U%d' % unit)
+            for peer in ('b', 'c'):
+                names[peer + str(unit)] = ('Switch', 'MF0;box-%s:model/U%d' % (peer, unit))
+        edges = [('a%d' % u, 1, ('b' if u < 4 else 'c') + str(u), 10) for u in range(1, 5)]
+        edges += [('a1', 100, 'a2', 100), ('a2', 101, 'a3', 100), ('a3', 101, 'a4', 100)]
+        text, ids = network(names, edges); topology = infer(parse(text))
+        self.assertEqual(topology['link_counts']['intra_chassis'], 3)
+        self.assertEqual(topology['link_counts']['external_switch'], 4)
+        outliers = [f for f in topology['findings'] if f['status'] == 'module-port-pattern-outlier']
+        self.assertEqual(len(outliers), 1)
+        self.assertIn(ids['a4'], outliers[0]['nodes'])
+        self.assertEqual(outliers[0]['topology_evidence']['support'][0]['votes'], 3)
+
+    def test_cli_roles_file(self):
+        text, ids = two_tier()
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            root = Path(folder); raw = root / 'scan.txt'; roles = root / 'roles.json'; out = root / 'scan.json'
+            raw.write_text(text); roles.write_text(json.dumps({'roles': {ids['s0']: 'core'}}))
+            self.assertEqual(main(['--input', str(raw), '--roles', str(roles), '--json', str(out)]), 1)
+            snapshot = json.loads(out.read_text())
+            self.assertEqual(snapshot['role_overrides'][ids['s0']], 'core')
+
+    def test_host_outlier_can_change_switch_set(self):
+        names = {'l%d' % i: ('Switch', 'switch-%d' % i) for i in range(5)}
+        edges = []
+        for host in range(4):
+            for slot in range(4):
+                name = 'h%d-%d' % (host, slot)
+                names[name] = ('CA', 'host-%d rdma_%d' % (host, slot))
+                target = 4 if host == 3 and slot == 3 else slot
+                edges.append((name, 1, 'l%d' % target, 100 + host * 4 + slot))
+        text, _ = network(names, edges)
+        topology = infer(parse(text))
+        candidates = [f for f in topology['findings'] if f['status'] == 'host-neighborhood-outlier']
+        self.assertEqual(len(candidates), 1)
+        self.assertEqual(candidates[0]['host'], 'host-3')
+        self.assertEqual(candidates[0]['votes'], 3)

@@ -15,3 +15,100 @@ th{color:#547080}td{overflow-wrap:anywhere}pre{white-space:pre-wrap;font-size:12
 #portmap{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}#portmap button.down{background:#eee;color:#666}
 .error{border-left:4px solid #c94848}.warning{border-left:4px solid #db9c2a}.info{border-left:4px solid #4b9eac}
 .finding{background:#f7f9fa;padding:12px;margin:9px 0}h2{font-size:18px}
+.pager{display:flex;align-items:center;gap:12px;margin:12px 0}.pager span{font-size:13px;color:#536b7a}
+button:disabled{opacity:.45;cursor:default}td{white-space:pre-line}
+.hierarchy-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:12px 0;padding:12px;background:#f2f7f8;border-radius:8px}
+.hierarchy-row strong{min-width:160px}.hierarchy-row button{background:white}.hierarchy-row button.active{border:2px solid #15465a}
+select{padding:8px;border:1px solid #abc0cb;border-radius:6px;color:#15465a;background:white}
+svg .hypothesis{stroke:#bb7130;stroke-dasharray:6 5;fill:none;stroke-width:2}
+svg .tier-label{font-size:14px;font-weight:600;fill:#547080}
+.graph{max-height:800px;overflow:auto;border:1px solid #e2e9ed;border-radius:8px;background:#fcfdfe}
+.graph-tools{display:flex;gap:10px;margin:12px 0;flex-wrap:wrap}svg .device text{font-size:10px}
+svg .hypothesis{cursor:pointer}#connectivity{max-height:420px;overflow:auto}
+#hierarchy{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.hierarchy-row{margin:0;gap:6px}.hierarchy-row strong{width:100%}#capacity:empty{display:none}
+header{padding:14px 4%}header h1{font-size:26px;margin:3px 0}header p{margin:5px 0}
+.simple-toolbar{display:flex;gap:16px;align-items:end;flex-wrap:wrap;padding:12px 18px}
+.simple-toolbar label{font-size:13px;display:flex;flex-direction:column;gap:6px}.simple-toolbar label:nth-child(2){flex:1;min-width:280px}
+.simple-toolbar select{max-width:100%}.simple-overview h2{margin:0 0 6px}
+#simple-graph{width:100%;min-width:0;height:auto;max-height:390px}
+#simple-graph .simple-block{cursor:pointer}#simple-graph .simple-block:hover rect{stroke-width:3}
+#simple-graph text{font-size:17px}#simple-graph .block-count{font-size:28px;font-weight:700}
+#simple-graph .block-note{font-size:15px}#simple-verdict{font-size:17px;margin:6px 0;font-weight:600}
+.simple-legend{display:flex;gap:20px;flex-wrap:wrap;font-size:12px}.legend-green{color:#227a62}.legend-amber{color:#996016}.legend-red{color:#b34137}
+#simple-cases{display:flex;flex-wrap:wrap;gap:10px}#simple-cases button{text-align:left;max-width:100%;padding:10px 14px}
+.panel{background:white;border:1px solid #dce5e9;border-radius:10px;padding:16px 18px;margin-bottom:16px;overflow:auto}
+.panel>summary{font-size:15px;font-weight:600;cursor:pointer}.panel[open]>summary{margin-bottom:16px}
+.simple-case-number{font-weight:700;color:#a35822}#simple-name{margin:2px 0 12px}
+#simple-cases button{white-space:pre-line}
+/* The global architecture is always first, independent of the detail view. */
+[hidden]{display:none!important}
+.architecture-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.architecture-heading h2{margin:0}.architecture-heading label{font-size:12px}
+#architecture-summary{margin:8px 0 12px}#architecture{display:flex;flex-direction:column;align-items:center;gap:0}
+.architecture-tier{border:1px solid #cbdbe4;border-radius:10px;padding:9px 12px;background:#f7fafc;min-width:270px;max-width:100%;text-align:center}
+.architecture-tier[data-layer="2"]{width:36%;background:#edf0fb}
+.architecture-tier[data-layer="1"]{width:62%;background:#edf4fc}
+.architecture-tier[data-layer="0"]{width:86%;background:#edf8f5}
+.architecture-tier[data-layer="-1"]{width:100%;background:#f4f7f9}
+.architecture-tier-title{display:flex;justify-content:center;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:5px}
+.architecture-tier-title h3{font-size:15px;margin:0}.architecture-tier-title span{font-size:12px;color:#536b7a}
+.architecture-tier-ports{font-size:12px;color:#36586b;margin:4px 0 7px}
+.architecture-devices{display:flex;flex-wrap:wrap;justify-content:center;align-content:flex-start;gap:6px;max-height:122px;overflow-y:auto;scrollbar-gutter:stable both-edges}
+.architecture-device{flex:0 0 148px;max-width:100%;padding:6px 8px;background:white;min-height:52px;border-color:#a9c6d1}
+.architecture-device .architecture-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:600}
+.architecture-device .architecture-ports{display:block;font-size:12px;margin-top:5px;font-variant-numeric:tabular-nums}
+.architecture-device.review{border-color:#c59642;background:#fff8e9}.architecture-device.selected{border:2px solid #205f81;background:#e4f0fb}
+.architecture-connector{height:27px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#55788a;gap:10px;width:100%}
+.architecture-connector .architecture-arrow{font-size:23px;line-height:1;color:#668d9d}.architecture-empty{font-size:12px;color:#6f818d;padding:9px}
+.architecture-hosts{font-size:13px;padding:5px}.architecture-key{margin-bottom:0;font-size:11px}
+.neighbor-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.neighbor-column{border:1px solid #dce5e9;border-radius:9px;padding:12px}
+.neighbor-column h3{font-size:15px;margin:0 0 8px}.neighbor-cards{display:flex;flex-wrap:wrap;gap:6px}
+.neighbor-card{max-width:100%;text-align:left;flex:1 1 210px;padding:8px 10px;font-size:12px;overflow-wrap:anywhere}
+.neighbor-card.review{border-color:#c59642;background:#fff8e9}.neighbor-card span{display:block;color:#536b7a;font-size:11px;margin-top:4px}
+.selection-sketch{margin-top:16px}.selection-sketch>summary{cursor:pointer;font-size:13px;color:#456c82}
+@media(max-width:700px){.architecture-tier{min-width:220px}.architecture-device{flex-basis:135px}.neighbor-columns{grid-template-columns:1fr}}
+.architecture-navigation{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
+#architecture-trail{display:flex;align-items:center;gap:5px;max-width:100%;overflow-x:auto;white-space:nowrap;font-size:12px}
+#architecture-trail button{border:0;background:transparent;padding:5px;color:#35647d;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#architecture-trail .current{font-weight:700;color:#163247;max-width:280px;overflow:hidden;text-overflow:ellipsis}
+#architecture.focused .architecture-tier[data-position="up"]{width:38%}
+#architecture.focused .architecture-tier[data-position="center"]{width:64%}
+#architecture.focused .architecture-tier[data-position="down"]{width:94%}
+#architecture.focused .architecture-tier[data-position="other"]{width:94%;margin-top:15px}
+#architecture.focused .architecture-devices{max-height:198px}
+#architecture.focused .architecture-tier[data-position="center"] .architecture-device{flex-basis:340px;min-height:64px}
+.architecture-focus-ports{display:block;font-size:11px;margin-top:4px;color:#526e80}
+.architecture-device.inferred-peer{border-style:dashed;background:#fff8e9}
+.architecture-review-reason{display:block;font-size:10px;color:#8a5a16;margin-top:4px;line-height:1.25;white-space:normal}
+.architecture-devices{max-height:158px}.architecture-device{min-height:62px}
+.issue-group>strong{display:block;font-size:14px}.issue-group>p{margin:7px 0;font-size:13px;line-height:1.5}
+.issue-group>details{margin-top:8px;font-size:12px}.issue-group>details>summary{cursor:pointer;color:#496d82}
+#issues-summary{font-size:13px;line-height:1.6}#issues-panel>label{font-size:12px}
+.architecture-device.high-risk{border-color:#c64f43;background:#fff0ed}
+.architecture-device.high-risk.selected{border:2px solid #205f81;background:#ffe8e3}
+.architecture-device.high-risk .architecture-review-reason{color:#aa302b;font-weight:700}
+
+.architecture-host-controls{margin:8px auto}.architecture-host-controls input{width:300px;max-width:100%}
+.architecture-host-toggle{margin:3px 0 7px}.architecture-host-cards{max-height:255px}
+.architecture-host-device{flex-basis:190px}.architecture-host-device .architecture-name{white-space:normal;overflow-wrap:anywhere}
+.review-diagram-controls{margin-top:12px}.review-diagram-controls select{max-width:100%}
+.review-diagram-canvas{max-height:650px;overflow:auto}.review-svg{display:block;width:100%;min-width:650px;height:auto}
+.review-diagram-body{overflow:auto}.review-text{font-size:13px;fill:#345369}.review-panel-title{font-size:15px;font-weight:600;fill:#25475c}
+.review-port{font-size:13px;font-weight:600;fill:#31576b}.review-device-label{font-size:11px;font-weight:600;fill:#25475c}
+.review-small{font-size:10px;fill:#8a631e}.review-wire[role="button"]{cursor:pointer}.review-wire[role="button"]:hover,.review-wire[role="button"]:focus{stroke-width:5}
+.review-basis{font-size:12px;color:#476578}
+
+.architecture-host-scope{font-size:12px;color:#526e80;margin:4px auto 9px;max-width:720px;line-height:1.5}
+.architecture-host-stats{font-weight:600}
+
+.source-search{display:flex;flex-direction:column;gap:7px;max-width:520px;font-size:13px}#meta{overflow-wrap:anywhere}
+
+.group-review-bar{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-top:12px}
+#group-review{flex:1;min-width:240px;border:1px solid #cadce6;border-radius:8px;padding:10px 12px;background:#f8fbfd}
+#group-review>summary{cursor:pointer;font-size:13px;font-weight:600}#group-review label{font-size:12px}#group-review textarea{display:block;width:100%;max-width:650px;border:1px solid #abc0cb;border-radius:6px;padding:8px;margin:8px 0}
+#group-review details{margin:10px 0}.group-device-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:5px;max-height:270px;overflow:auto}
+.group-device-options label{display:flex;align-items:center;gap:8px;padding:7px;border:1px solid #dfE8ed;border-radius:6px;overflow-wrap:anywhere}
+.group-device-options input{flex-shrink:0}.group-issue-relation{color:#426d88;font-weight:600}
+
+.neighbor-columns.host-neighbors{grid-template-columns:1fr}#host-adapters{overflow:auto;margin:12px 0 18px}#host-adapters th{white-space:nowrap}
