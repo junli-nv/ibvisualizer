@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IBVisualizer · Fabric topology</title><style>/*STYLE*/</style>
+<header><div><small>INFINIBAND / OBSERVED FABRIC</small><h1>IBVisualizer</h1>
+<p id="meta"></p></div><div id="stats"></div></header>
+<main><section class="toolbar"><label>Search devices, GUIDs, HCAs or peer ports
+<input id="search" placeholder="e.g. GPU-09, CL-01, 0xfc..."></label>
+<label><input id="internal" type="checkbox">Show internal aggregation nodes</label>
+<button id="reset">Clear selection</button></section>
+<p class="note">Lines show discovered adjacency. Bundles aggregate parallel links; click for exact ports. Down does not imply a fault. Layout does not represent forwarding routes.</p>
+<section class="graph"><svg id="graph" aria-label="IB connectivity topology"></svg></section>
+<section><h2 id="detail-title">Select a device or bundle to inspect wiring</h2>
+<div id="portmap"></div><div id="detail"></div></section>
+<section><h2>Wiring checks and data integrity</h2>
+<p class="note">Wiring intent, baseline changes and inferred patterns are separate evidence. Without an approved plan, design compliance is unknown.</p>
+<div id="findings"></div></section></main>
+<script id="data" type="application/json">/*DATA*/</script><script>/*SCRIPT*/</script></html>

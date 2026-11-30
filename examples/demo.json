@@ -1,0 +1,675 @@
+{
+  "schema_version": 1,
+  "source": "examples/demo.txt",
+  "coverage": "observed-fabric",
+  "nodes": [
+    {
+      "id": "0x0000000000000001",
+      "kind": "Switch",
+      "description": "Leaf-1",
+      "lids": [
+        1
+      ],
+      "host": null,
+      "adapter": null,
+      "internal": false
+    },
+    {
+      "id": "0x0000000000000002",
+      "kind": "Switch",
+      "description": "Leaf-2",
+      "lids": [
+        2
+      ],
+      "host": null,
+      "adapter": null,
+      "internal": false
+    },
+    {
+      "id": "0x0000000000000011",
+      "kind": "CA",
+      "description": "demo-01 HCA-1",
+      "lids": [
+        17
+      ],
+      "host": "demo-01",
+      "adapter": "HCA-1",
+      "internal": false
+    },
+    {
+      "id": "0x0000000000000012",
+      "kind": "CA",
+      "description": "demo-01 HCA-2",
+      "lids": [
+        18
+      ],
+      "host": "demo-01",
+      "adapter": "HCA-2",
+      "internal": false
+    },
+    {
+      "id": "0x0000000000000021",
+      "kind": "CA",
+      "description": "demo-02 HCA-1",
+      "lids": [
+        33
+      ],
+      "host": "demo-02",
+      "adapter": "HCA-1",
+      "internal": false
+    },
+    {
+      "id": "0x0000000000000022",
+      "kind": "CA",
+      "description": "demo-02 HCA-2",
+      "lids": [
+        34
+      ],
+      "host": "demo-02",
+      "adapter": "HCA-2",
+      "internal": false
+    },
+    {
+      "id": "0x0000000000000031",
+      "kind": "CA",
+      "description": "demo-03 HCA-1",
+      "lids": [
+        49
+      ],
+      "host": "demo-03",
+      "adapter": "HCA-1",
+      "internal": false
+    },
+    {
+      "id": "0x0000000000000032",
+      "kind": "CA",
+      "description": "demo-03 HCA-2",
+      "lids": [
+        50
+      ],
+      "host": "demo-03",
+      "adapter": "HCA-2",
+      "internal": false
+    }
+  ],
+  "ports": [
+    {
+      "node": "0x0000000000000001",
+      "lid": 1,
+      "port": 1,
+      "label": "",
+      "state": "Active",
+      "physical_state": "LinkUp",
+      "width": 4,
+      "reported_rate_gbps": 106.25,
+      "remote_lid": 17,
+      "remote_port": 1,
+      "remote_description": "demo-01 HCA-1",
+      "remote_label": "",
+      "annotation": "",
+      "line": 2,
+      "raw": "  1 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 17 1[ ] \"demo-01 HCA-1\" ( )"
+    },
+    {
+      "node": "0x0000000000000001",
+      "lid": 1,
+      "port": 2,
+      "label": "",
+      "state": "Active",
+      "physical_state": "LinkUp",
+      "width": 4,
+      "reported_rate_gbps": 106.25,
+      "remote_lid": 33,
+      "remote_port": 1,
+      "remote_description": "demo-02 HCA-1",
+      "remote_label": "",
+      "annotation": "",
+      "line": 3,
+      "raw": "  1 2[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 33 1[ ] \"demo-02 HCA-1\" ( )"
+    },
+    {
+      "node": "0x0000000000000001",
+      "lid": 1,
+      "port": 3,
+      "label": "",
+      "state": "Active",
+      "physical_state": "LinkUp",
+      "width": 4,
+      "reported_rate_gbps": 106.25,
+      "remote_lid": 50,
+      "remote_port": 1,
+      "remote_description": "demo-03 HCA-2",
+      "remote_label": "",
+      "annotation": "",
+      "line": 4,
+      "raw": "  1 3[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 50 1[ ] \"demo-03 HCA-2\" ( )"
+    },
+    {
+      "node": "0x0000000000000001",
+      "lid": 1,
+      "port": 64,
+      "label": "",
+      "state": "Down",
+      "physical_state": "Polling",
+      "width": null,
+      "reported_rate_gbps": null,
+      "remote_lid": null,
+      "remote_port": null,
+      "remote_description": "",
+      "remote_label": "",
+      "annotation": "",
+      "line": 5,
+      "raw": " 1 64[ ] ==( Down/ Polling)==> [ ] \"\" ( )"
+    },
+    {
+      "node": "0x0000000000000002",
+      "lid": 2,
+      "port": 1,
+      "label": "",
+      "state": "Active",
+      "physical_state": "LinkUp",
+      "width": 4,
+      "reported_rate_gbps": 106.25,
+      "remote_lid": 18,
+      "remote_port": 1,
+      "remote_description": "demo-01 HCA-2",
+      "remote_label": "",
+      "annotation": "",
+      "line": 7,
+      "raw": "  2 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 18 1[ ] \"demo-01 HCA-2\" ( )"
+    },
+    {
+      "node": "0x0000000000000002",
+      "lid": 2,
+      "port": 2,
+      "label": "",
+      "state": "Active",
+      "physical_state": "LinkUp",
+      "width": 4,
+      "reported_rate_gbps": 106.25,
+      "remote_lid": 34,
+      "remote_port": 1,
+      "remote_description": "demo-02 HCA-2",
+      "remote_label": "",
+      "annotation": "",
+      "line": 8,
+      "raw": "  2 2[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 34 1[ ] \"demo-02 HCA-2\" ( )"
+    },
+    {
+      "node": "0x0000000000000002",
+      "lid": 2,
+      "port": 3,
+      "label": "",
+      "state": "Active",
+      "physical_state": "LinkUp",
+      "width": 4,
+      "reported_rate_gbps": 106.25,
+      "remote_lid": 49,
+      "remote_port": 1,
+      "remote_description": "demo-03 HCA-1",
+      "remote_label": "",
+      "annotation": "",
+      "line": 9,
+      "raw": "  2 3[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 49 1[ ] \"demo-03 HCA-1\" ( )"
+    },
+    {
+      "node": "0x0000000000000002",
+      "lid": 2,
+      "port": 64,
+      "label": "",
+      "state": "Down",
+      "physical_state": "Polling",
+      "width": null,
+      "reported_rate_gbps": null,
+      "remote_lid": null,
+      "remote_port": null,
+      "remote_description": "",
+      "remote_label": "",
+      "annotation": "",
+      "line": 10,
+      "raw": " 2 64[ ] ==( Down/ Polling)==> [ ] \"\" ( )"
+    },
+    {
+      "node": "0x0000000000000011",
+      "lid": 17,
+      "port": 1,
+      "label": "",
+      "state": "Active",
+      "physical_state": "LinkUp",
+      "width": 4,
+      "reported_rate_gbps": 106.25,
+      "remote_lid": 1,
+      "remote_port": 1,
+      "remote_description": "Leaf-1",
+      "remote_label": "",
+      "annotation": "",
+      "line": 12,
+      "raw": "  0x0000000000000011 17 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 1 1[ ] \"Leaf-1\" ( )"
+    },
+    {
+      "node": "0x0000000000000012",
+      "lid": 18,
+      "port": 1,
+      "label": "",
+      "state": "Active",
+      "physical_state": "LinkUp",
+      "width": 4,
+      "reported_rate_gbps": 106.25,
+      "remote_lid": 2,
+      "remote_port": 1,
+      "remote_description": "Leaf-2",
+      "remote_label": "",
+      "annotation": "",
+      "line": 14,
+      "raw": "  0x0000000000000012 18 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 2 1[ ] \"Leaf-2\" ( )"
+    },
+    {
+      "node": "0x0000000000000021",
+      "lid": 33,
+      "port": 1,
+      "label": "",
+      "state": "Active",
+      "physical_state": "LinkUp",
+      "width": 4,
+      "reported_rate_gbps": 106.25,
+      "remote_lid": 1,
+      "remote_port": 2,
+      "remote_description": "Leaf-1",
+      "remote_label": "",
+      "annotation": "",
+      "line": 16,
+      "raw": "  0x0000000000000021 33 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 1 2[ ] \"Leaf-1\" ( )"
+    },
+    {
+      "node": "0x0000000000000022",
+      "lid": 34,
+      "port": 1,
+      "label": "",
+      "state": "Active",
+      "physical_state": "LinkUp",
+      "width": 4,
+      "reported_rate_gbps": 106.25,
+      "remote_lid": 2,
+      "remote_port": 2,
+      "remote_description": "Leaf-2",
+      "remote_label": "",
+      "annotation": "",
+      "line": 18,
+      "raw": "  0x0000000000000022 34 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 2 2[ ] \"Leaf-2\" ( )"
+    },
+    {
+      "node": "0x0000000000000031",
+      "lid": 49,
+      "port": 1,
+      "label": "",
+      "state": "Active",
+      "physical_state": "LinkUp",
+      "width": 4,
+      "reported_rate_gbps": 106.25,
+      "remote_lid": 2,
+      "remote_port": 3,
+      "remote_description": "Leaf-2",
+      "remote_label": "",
+      "annotation": "",
+      "line": 20,
+      "raw": "  0x0000000000000031 49 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 2 3[ ] \"Leaf-2\" ( )"
+    },
+    {
+      "node": "0x0000000000000032",
+      "lid": 50,
+      "port": 1,
+      "label": "",
+      "state": "Active",
+      "physical_state": "LinkUp",
+      "width": 4,
+      "reported_rate_gbps": 106.25,
+      "remote_lid": 1,
+      "remote_port": 3,
+      "remote_description": "Leaf-1",
+      "remote_label": "",
+      "annotation": "",
+      "line": 22,
+      "raw": "  0x0000000000000032 50 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 1 3[ ] \"Leaf-1\" ( )"
+    }
+  ],
+  "links": [
+    {
+      "a": {
+        "node": "0x0000000000000001",
+        "port": 1
+      },
+      "b": {
+        "node": "0x0000000000000011",
+        "port": 1
+      },
+      "observations": [
+        {
+          "node": "0x0000000000000001",
+          "lid": 1,
+          "port": 1,
+          "label": "",
+          "state": "Active",
+          "physical_state": "LinkUp",
+          "width": 4,
+          "reported_rate_gbps": 106.25,
+          "remote_lid": 17,
+          "remote_port": 1,
+          "remote_description": "demo-01 HCA-1",
+          "remote_label": "",
+          "annotation": "",
+          "line": 2,
+          "raw": "  1 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 17 1[ ] \"demo-01 HCA-1\" ( )"
+        },
+        {
+          "node": "0x0000000000000011",
+          "lid": 17,
+          "port": 1,
+          "label": "",
+          "state": "Active",
+          "physical_state": "LinkUp",
+          "width": 4,
+          "reported_rate_gbps": 106.25,
+          "remote_lid": 1,
+          "remote_port": 1,
+          "remote_description": "Leaf-1",
+          "remote_label": "",
+          "annotation": "",
+          "line": 12,
+          "raw": "  0x0000000000000011 17 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 1 1[ ] \"Leaf-1\" ( )"
+        }
+      ],
+      "reciprocal": true,
+      "active": true,
+      "conflict": false,
+      "id": "0x0000000000000001:1|0x0000000000000011:1"
+    },
+    {
+      "a": {
+        "node": "0x0000000000000001",
+        "port": 2
+      },
+      "b": {
+        "node": "0x0000000000000021",
+        "port": 1
+      },
+      "observations": [
+        {
+          "node": "0x0000000000000001",
+          "lid": 1,
+          "port": 2,
+          "label": "",
+          "state": "Active",
+          "physical_state": "LinkUp",
+          "width": 4,
+          "reported_rate_gbps": 106.25,
+          "remote_lid": 33,
+          "remote_port": 1,
+          "remote_description": "demo-02 HCA-1",
+          "remote_label": "",
+          "annotation": "",
+          "line": 3,
+          "raw": "  1 2[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 33 1[ ] \"demo-02 HCA-1\" ( )"
+        },
+        {
+          "node": "0x0000000000000021",
+          "lid": 33,
+          "port": 1,
+          "label": "",
+          "state": "Active",
+          "physical_state": "LinkUp",
+          "width": 4,
+          "reported_rate_gbps": 106.25,
+          "remote_lid": 1,
+          "remote_port": 2,
+          "remote_description": "Leaf-1",
+          "remote_label": "",
+          "annotation": "",
+          "line": 16,
+          "raw": "  0x0000000000000021 33 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 1 2[ ] \"Leaf-1\" ( )"
+        }
+      ],
+      "reciprocal": true,
+      "active": true,
+      "conflict": false,
+      "id": "0x0000000000000001:2|0x0000000000000021:1"
+    },
+    {
+      "a": {
+        "node": "0x0000000000000001",
+        "port": 3
+      },
+      "b": {
+        "node": "0x0000000000000032",
+        "port": 1
+      },
+      "observations": [
+        {
+          "node": "0x0000000000000001",
+          "lid": 1,
+          "port": 3,
+          "label": "",
+          "state": "Active",
+          "physical_state": "LinkUp",
+          "width": 4,
+          "reported_rate_gbps": 106.25,
+          "remote_lid": 50,
+          "remote_port": 1,
+          "remote_description": "demo-03 HCA-2",
+          "remote_label": "",
+          "annotation": "",
+          "line": 4,
+          "raw": "  1 3[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 50 1[ ] \"demo-03 HCA-2\" ( )"
+        },
+        {
+          "node": "0x0000000000000032",
+          "lid": 50,
+          "port": 1,
+          "label": "",
+          "state": "Active",
+          "physical_state": "LinkUp",
+          "width": 4,
+          "reported_rate_gbps": 106.25,
+          "remote_lid": 1,
+          "remote_port": 3,
+          "remote_description": "Leaf-1",
+          "remote_label": "",
+          "annotation": "",
+          "line": 22,
+          "raw": "  0x0000000000000032 50 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 1 3[ ] \"Leaf-1\" ( )"
+        }
+      ],
+      "reciprocal": true,
+      "active": true,
+      "conflict": false,
+      "id": "0x0000000000000001:3|0x0000000000000032:1"
+    },
+    {
+      "a": {
+        "node": "0x0000000000000002",
+        "port": 1
+      },
+      "b": {
+        "node": "0x0000000000000012",
+        "port": 1
+      },
+      "observations": [
+        {
+          "node": "0x0000000000000002",
+          "lid": 2,
+          "port": 1,
+          "label": "",
+          "state": "Active",
+          "physical_state": "LinkUp",
+          "width": 4,
+          "reported_rate_gbps": 106.25,
+          "remote_lid": 18,
+          "remote_port": 1,
+          "remote_description": "demo-01 HCA-2",
+          "remote_label": "",
+          "annotation": "",
+          "line": 7,
+          "raw": "  2 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 18 1[ ] \"demo-01 HCA-2\" ( )"
+        },
+        {
+          "node": "0x0000000000000012",
+          "lid": 18,
+          "port": 1,
+          "label": "",
+          "state": "Active",
+          "physical_state": "LinkUp",
+          "width": 4,
+          "reported_rate_gbps": 106.25,
+          "remote_lid": 2,
+          "remote_port": 1,
+          "remote_description": "Leaf-2",
+          "remote_label": "",
+          "annotation": "",
+          "line": 14,
+          "raw": "  0x0000000000000012 18 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 2 1[ ] \"Leaf-2\" ( )"
+        }
+      ],
+      "reciprocal": true,
+      "active": true,
+      "conflict": false,
+      "id": "0x0000000000000002:1|0x0000000000000012:1"
+    },
+    {
+      "a": {
+        "node": "0x0000000000000002",
+        "port": 2
+      },
+      "b": {
+        "node": "0x0000000000000022",
+        "port": 1
+      },
+      "observations": [
+        {
+          "node": "0x0000000000000002",
+          "lid": 2,
+          "port": 2,
+          "label": "",
+          "state": "Active",
+          "physical_state": "LinkUp",
+          "width": 4,
+          "reported_rate_gbps": 106.25,
+          "remote_lid": 34,
+          "remote_port": 1,
+          "remote_description": "demo-02 HCA-2",
+          "remote_label": "",
+          "annotation": "",
+          "line": 8,
+          "raw": "  2 2[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 34 1[ ] \"demo-02 HCA-2\" ( )"
+        },
+        {
+          "node": "0x0000000000000022",
+          "lid": 34,
+          "port": 1,
+          "label": "",
+          "state": "Active",
+          "physical_state": "LinkUp",
+          "width": 4,
+          "reported_rate_gbps": 106.25,
+          "remote_lid": 2,
+          "remote_port": 2,
+          "remote_description": "Leaf-2",
+          "remote_label": "",
+          "annotation": "",
+          "line": 18,
+          "raw": "  0x0000000000000022 34 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 2 2[ ] \"Leaf-2\" ( )"
+        }
+      ],
+      "reciprocal": true,
+      "active": true,
+      "conflict": false,
+      "id": "0x0000000000000002:2|0x0000000000000022:1"
+    },
+    {
+      "a": {
+        "node": "0x0000000000000002",
+        "port": 3
+      },
+      "b": {
+        "node": "0x0000000000000031",
+        "port": 1
+      },
+      "observations": [
+        {
+          "node": "0x0000000000000002",
+          "lid": 2,
+          "port": 3,
+          "label": "",
+          "state": "Active",
+          "physical_state": "LinkUp",
+          "width": 4,
+          "reported_rate_gbps": 106.25,
+          "remote_lid": 49,
+          "remote_port": 1,
+          "remote_description": "demo-03 HCA-1",
+          "remote_label": "",
+          "annotation": "",
+          "line": 9,
+          "raw": "  2 3[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 49 1[ ] \"demo-03 HCA-1\" ( )"
+        },
+        {
+          "node": "0x0000000000000031",
+          "lid": 49,
+          "port": 1,
+          "label": "",
+          "state": "Active",
+          "physical_state": "LinkUp",
+          "width": 4,
+          "reported_rate_gbps": 106.25,
+          "remote_lid": 2,
+          "remote_port": 3,
+          "remote_description": "Leaf-2",
+          "remote_label": "",
+          "annotation": "",
+          "line": 20,
+          "raw": "  0x0000000000000031 49 1[ ] ==( 4X 106.25 Gbps Active/ LinkUp)==> 2 3[ ] \"Leaf-2\" ( )"
+        }
+      ],
+      "reciprocal": true,
+      "active": true,
+      "conflict": false,
+      "id": "0x0000000000000002:3|0x0000000000000031:1"
+    }
+  ],
+  "issues": [],
+  "collected_at": null,
+  "imported_at": "2026-11-30T11:13:28.646464+00:00",
+  "checks": [
+    {
+      "category": "inferred",
+      "severity": "warning",
+      "status": "suspected",
+      "host": "demo-03",
+      "votes": 2,
+      "total": 3,
+      "message": "Adapter-to-switch mapping differs from group majority",
+      "reference": [
+        {
+          "adapter": "HCA-1",
+          "port": 1,
+          "switch": "0x0000000000000001"
+        },
+        {
+          "adapter": "HCA-2",
+          "port": 1,
+          "switch": "0x0000000000000002"
+        }
+      ],
+      "actual": [
+        {
+          "adapter": "HCA-1",
+          "port": 1,
+          "switch": "0x0000000000000002"
+        },
+        {
+          "adapter": "HCA-2",
+          "port": 1,
+          "switch": "0x0000000000000001"
+        }
+      ]
+    }
+  ]
+}
