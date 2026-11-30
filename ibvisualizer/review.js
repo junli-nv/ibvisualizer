@@ -34,7 +34,7 @@ function reviewModels(items,owner){
     const candidates=D.nodes.filter(n=>n.host?.toLowerCase()===f.host.toLowerCase()&&n.adapter?.toLowerCase()===a.adapter.toLowerCase());
     const local={node:candidates.length===1?candidates[0].id:"host:"+f.host+":"+a.adapter,port:a.port,adapter:a.adapter};
     const unit=reviewUnit([a.switch,a.reference]);
-    const m=model('wiring','host:'+f.host+':'+unit,unit+" · Adapter wiring",'Peer majority '+f.votes+'/'+f.total+'; not an approved plan');
+    const m=model('wiring','host:'+f.host+':'+unit,unit+" · Adapter wiring",'Peer majority '+f.votes+'/'+f.total+'; inferred comparison only');
     m.referenceTitle='Peer-majority reference';m.sourceTitle=f.host;
     const row=rowFor(m,local);row.reference={node:a.reference,port:null};
     const links=(linksByPort.get(endpointKey(local))||[]).filter(l=>[l.a,l.b].some(e=>e.node===a.switch));
@@ -52,16 +52,6 @@ function reviewModels(items,owner){
    if(f.status==='parallel-link-deficit')for(const link of D.links.filter(l=>[l.a.node,l.b.node].includes(a.node)&&[l.a.node,l.b.node].includes(b.node)))addActual(row,link.a.node===a.node?link.b:link.a,link);
    continue;
   }
-  if(f.expected){
-   const [a,b]=orient(f.expected.a,f.expected.b),unit=reviewUnit([a.node,b.node]);
-   const earlier=f.category==='baseline';
-   const m=model('wiring',(earlier?'baseline:':'plan:')+unit,unit+" · Observed and reference wiring",earlier?'Earlier scan is history, not approved wiring intent':'Reference from the supplied wiring plan');
-   m.referenceTitle=earlier?'Earlier snapshot':'Declared wiring plan';
-   rowFor(m,a).reference=b;
-   const links=[...(f.observed||[]),...(linksByPort.get(endpointKey(a))||[])];
-   for(const link of links){const [local,remote]=orient(link.a,link.b);addActual(rowFor(m,local),remote,link);}
-   continue;
-  }
   if(f.observed?.length){
    for(const link of f.observed){
     if(!linkInPlane(link))continue;
@@ -73,7 +63,7 @@ function reviewModels(items,owner){
      const ch=chassis.get(support.reference_chassis),unit=T.get(a.node)?.unit;
      const peers=(ch?.nodes||[]).filter(id=>T.get(id)?.unit===unit);
      rowFor(m,a).reference={node:peers.length===1?peers[0]:support.reference_chassis,port:support.reference_peer_port};
-     m.referenceTitle='Repeated-module reference';m.basis='Module peer majority; not an approved plan';
+     m.referenceTitle='Repeated-module reference';m.basis='Module peer majority; inferred comparison only';
     }
    }
    continue;

@@ -2,6 +2,14 @@
 - Keep CLI/help and web UI in English; maintain Chinese/English README and plan pairs.
 - Runtime uses Python 3.9+ standard library and local browser assets only.
 - Preserve raw evidence, missing/unknown values and scan scope.
-- Keep explicit intent, historical changes and inference distinct.
+- Keep observed evidence, inferred hypotheses and manually specified roles distinct; observations are not verified design.
 - Run unittest discovery and optional real-browser acceptance for interactive changes.
 - Do not commit field reports, credentials, virtual environments or browser binaries.
+- Before UI, topology or documentation changes, read [DEVELOPMENT.en.md](DEVELOPMENT.en.md) ([中文](DEVELOPMENT.md)); keep the agreed behavior and both language versions current.
+- Focus on iblinkinfo reliability. Do not add unrelated importer or management roadmaps.
+- Use one device-group selector and immediate selection updates; support both hosts and switches, preserving host-only scope and switch upper/lower exploration.
+- Distinguish adapter identities, physical ports/cables and per-unit records; never hardcode a host adapter count or fabricate unknown mappings.
+- Neighbor colors assess their connection to the center; keep other whole-device risks separate. Preserve full-switch capacity evidence within unit scope.
+- Add features only for confirmed user workflows, never to enrich the feature list. Optional flags/configuration still impose maintenance cost.
+- Document only current supported commands by purpose and prerequisite. Distinguish synthetic/mocked tests, field-sample checks and actual fabric validation; regenerate static example HTML after UI changes.
+- Keep the CLI file-in/report-out only: require --input and --html; no live collection, collection entry/timeout or internal JSON-export options. Include a runnable JSON file and command for --roles, with instructions to obtain real switch GUIDs.

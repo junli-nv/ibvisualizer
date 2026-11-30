@@ -1,56 +1,5 @@
-"""Explicit wiring intent, snapshot differences and cautious peer voting."""
+"""Peer-pattern and observed connection-state checks for one scan."""
 from collections import Counter, defaultdict
-from .parser import guid
-
-def endpoint(value):
-    return guid(value["node"]), int(value["port"])
-
-def key(link):
-    return tuple(sorted((endpoint(link["a"]), endpoint(link["b"]))))
-
-def intent(snapshot):
-    return dict(schema_version=1, links=[
-        dict(a=l["a"], b=l["b"]) for l in snapshot["links"]
-        if l["active"] and l["reciprocal"] and not l["conflict"]])
-
-def compare(snapshot, reference, baseline=False):
-    actual = {key(l): l for l in snapshot["links"]}
-    known = {(p["node"], p["port"]): p for p in snapshot["ports"]}
-    results, wanted, occupied = [], set(), {}
-    if not isinstance(reference.get("links"), list):
-        raise ValueError("Reference must contain a links list")
-    for link in reference["links"]:
-        pair = key(link)
-        if any(p < 1 for _, p in pair) or pair[0] == pair[1]:
-            raise ValueError("Invalid reference endpoint")
-        for e in pair:
-            if e in occupied and occupied[e] != pair:
-                raise ValueError("Reference assigns one port to multiple peers")
-            occupied[e] = pair
-        wanted.add(pair)
-        observed = actual.get(pair)
-        if observed and observed["active"] and not observed["conflict"]:
-            if observed["reciprocal"]:
-                continue
-            status = "one-sided"
-        else:
-            changed = [k for k in actual if k != pair and set(k) & set(pair)]
-            status = ("unobserved" if any(e not in known for e in pair)
-                      else "rewired" if changed else "not-active")
-        changed = [k for k in actual if k != pair and set(k) & set(pair)]
-        results.append(dict(category="baseline" if baseline else "expected",
-            severity="warning" if baseline or status in ("unobserved", "one-sided") else "error",
-            status=status, expected=link, observed=[actual[k] for k in changed],
-            message={"unobserved": "Reference endpoint not observed; coverage unknown",
-                "rewired": "Observed peer differs from reference",
-                "not-active": "Reference connection is not observed active",
-                "one-sided": "Only one endpoint confirms the reference connection"}[status]))
-    if baseline:
-        for pair in actual.keys() - wanted:
-            results.append(dict(category="baseline", severity="info",
-                status="added", observed=[actual[pair]],
-                message="Connection absent from baseline"))
-    return results
 
 def consistency(snapshot):
     nodes = {n["id"]: n for n in snapshot["nodes"]}

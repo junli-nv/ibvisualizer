@@ -28,7 +28,7 @@ class InputTests(unittest.TestCase):
                     self.assertEqual(len(parse(text)['links']), 6)
                     self.assertEqual(source, str(path))
 
-    def test_zip_single_candidate_and_explicit_selection(self):
+    def test_zip_single_candidate_and_reject_multiple_scans(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'scans.zip'
             with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
@@ -45,11 +45,8 @@ class InputTests(unittest.TestCase):
             self.assertEqual(source, str(path) + '!day1/iblinkinfo.txt')
             with zipfile.ZipFile(path, 'a') as archive:
                 archive.writestr('day2/iblinkinfo.txt', fabric(swapped=True))
-            with self.assertRaisesRegex(ValueError, '--input-member'):
+            with self.assertRaisesRegex(ValueError, 'single-scan'):
                 read_input(path)
-            self.assertEqual(read_input(path, 'day2/iblinkinfo.txt')[0], fabric(swapped=True))
-            with self.assertRaises(ValueError):
-                read_input(path, 'missing.txt')
             self.assertEqual(sorted(p.name for p in Path(folder).iterdir()), ['scans.zip'])
 
     def test_tar_variants_skip_links_and_keep_member_origin(self):
@@ -63,31 +60,24 @@ class InputTests(unittest.TestCase):
                     link = tarfile.TarInfo('outside.txt'); link.type = tarfile.SYMTYPE; link.linkname = '/etc/passwd'
                     archive.addfile(link)
                 self.assertEqual(read_input(path), (fabric(), str(path) + '!scan/iblinkinfo.txt'))
-                self.assertEqual(read_input(path, 'scan/iblinkinfo.txt')[0], fabric())
                 self.assertEqual(len(list(Path(folder).iterdir())), 1)
 
-    def test_cli_selected_archive_text_exports_member_provenance(self):
+    def test_cli_single_scan_archive_exports_member_provenance(self):
         with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()):
-            root = Path(folder); path = root / 'scans.zip'; out = root / 'out.json'
+            root = Path(folder); path = root / 'scans.zip'; out = root / 'out.html'
             with zipfile.ZipFile(path, 'w') as archive:
                 archive.writestr('first.txt', fabric())
-                archive.writestr('second.txt', fabric(swapped=True))
-            self.assertEqual(main(['--input', str(path), '--input-member', 'first.txt', '--json', str(out)]), 0)
-            snapshot = json.loads(out.read_text())
+            self.assertEqual(main(['--input', str(path), '--html', str(out)]), 0)
+            snapshot = json.loads(out.read_text().split('<script id="data" type="application/json">')[1].split('</script>')[0])
             self.assertEqual(snapshot['source'], str(path) + '!first.txt')
-            self.assertEqual(snapshot['import_source'], snapshot['source'])
             self.assertEqual(snapshot['ports'], parse(fabric())['ports'])
 
-    def test_cli_compressed_snapshot_preserves_capture_source(self):
-        with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()):
-            root = Path(folder); path = root / 'snapshot.json.gz'; out = root / 'out.json'
-            snapshot = parse(fabric(), 'original scan')
-            path.write_bytes(gzip.compress(json.dumps(snapshot).encode()))
-            self.assertEqual(main(['--input', str(path), '--json', str(out)]), 0)
-            result = json.loads(out.read_text())
-            self.assertEqual(result['source'], 'original scan')
-            self.assertEqual(result['import_source'], str(path))
-            self.assertEqual(result['ports'], snapshot['ports'])
+    def test_json_is_not_a_scan_input(self):
+        with tempfile.TemporaryDirectory() as folder, redirect_stderr(io.StringIO()):
+            root = Path(folder); path = root / 'snapshot.json.gz'; out = root / 'report.html'
+            path.write_bytes(gzip.compress(json.dumps(parse(fabric())).encode()))
+            self.assertEqual(main(['--input', str(path), '--html', str(out)]), 2)
+            self.assertFalse(out.exists())
 
     def test_invalid_inputs_exit_cleanly_without_output(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -97,10 +87,6 @@ class InputTests(unittest.TestCase):
             with zipfile.ZipFile(root / 'empty.zip', 'w'):
                 pass
             (root / 'plain.txt').write_text(fabric())
-            cases = [[], ['--input', str(root / 'plain.txt')]]
-            for args in cases:
-                with redirect_stderr(io.StringIO()):
-                    self.assertEqual(main(args + ['--input-member', 'scan.txt', '--html', str(out)]), 2)
             for name in ('truncated.gz', 'truncated.xz', 'empty.zip'):
                 with self.subTest(name=name), redirect_stderr(io.StringIO()):
                     self.assertEqual(main(['--input', str(root / name), '--html', str(out)]), 2)
@@ -114,4 +100,14 @@ class InputTests(unittest.TestCase):
                     entry = tarfile.TarInfo('scan.txt'); data = fabric().encode(); entry.size = len(data)
                     archive.addfile(entry, io.BytesIO(data))
             with self.assertRaises(ValueError):
-                read_input(path, 'scan.txt')
+                read_input(path)
+
+    def test_cli_multiple_scan_archive_does_not_guess_or_write_a_report(self):
+        with tempfile.TemporaryDirectory() as folder, redirect_stderr(io.StringIO()):
+            root = Path(folder); archive_path = root / 'multiple.zip'; output = root / 'report.html'
+            with zipfile.ZipFile(archive_path, 'w') as archive:
+                archive.writestr('first.txt', fabric())
+                archive.writestr('second.txt', fabric(swapped=True))
+            self.assertEqual(main(['--input', str(archive_path), '--html', str(output)]), 2)
+            self.assertFalse(output.exists())
+            self.assertEqual([p.name for p in root.iterdir()], ['multiple.zip'])

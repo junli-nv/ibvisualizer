@@ -1,5 +1,5 @@
 from pathlib import Path
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import shlex
@@ -26,7 +26,7 @@ class ReportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()) as output:
             path = Path(folder) / 'scan.txt'
             path.write_text(fabric().replace('Active/', 'Initialize/'))
-            self.assertEqual(main(['--input', str(path)]), 1)
+            self.assertEqual(main(['--input', str(path), '--html', str(Path(folder) / 'report.html')]), 1)
             self.assertIn('Initialize=12', output.getvalue())
             self.assertIn('[observation / warning]', output.getvalue())
 
@@ -46,13 +46,31 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(main(["--input",str(raw),"--html",str(out)]),0)
             self.assertIn("IBVisualizer",out.read_text())
             self.assertEqual(main(["--input",str(raw),"--html",str(raw)]),2)
-            draft=root/"draft.json"
-            self.assertEqual(main(["--input",str(raw),"--write-expected",str(draft)]),0)
-            self.assertEqual(main(["--input",str(raw),"--expected",str(draft)]),2)
 
     def test_help_examples_parse(self):
         p=parser()
         for line in p.epilog.splitlines()[1:]:
-            args=shlex.split(line,comments=True)
-            if args:
-                p.parse_args(args[1:])
+            if line.strip().startswith('ibvisualizer-cli '):
+                p.parse_args(shlex.split(line, comments=True)[1:])
+
+    def test_removed_advanced_options_are_not_accepted(self):
+        for flag in ('--expected', '--baseline', '--write-expected', '--input-member', '--ca', '--port', '--timeout', '--json', '--debug'):
+            with self.subTest(flag=flag), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                parser().parse_args(['--input', 'scan.txt', '--html', 'report.html', flag, 'unused'])
+            self.assertEqual(error.exception.code, 2)
+
+    def test_input_and_report_are_required_without_any_collection_fallback(self):
+        for args in ([], ['--html', 'report.html'], ['--input', 'scan.txt']):
+            with self.subTest(args=args), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                parser().parse_args(args)
+            self.assertEqual(error.exception.code, 2)
+
+    def test_shipped_role_example_runs_with_the_synthetic_scan(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()):
+            out = Path(folder) / 'with-roles.html'
+            self.assertEqual(main(['--input', str(root / 'examples/demo.txt'), '--html', str(out),
+                                   '--roles', str(root / 'examples/switch-roles.json')]), 1)
+            payload = json.loads(out.read_text().split('<script id="data" type="application/json">')[1].split('</script>')[0])
+            self.assertEqual(payload['role_overrides'], json.loads((root / 'examples/switch-roles.json').read_text())['roles'])
+            self.assertTrue(all(n['role_source'] == 'specified' for n in payload['topology']['switches']))

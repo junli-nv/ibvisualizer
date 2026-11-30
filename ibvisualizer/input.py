@@ -8,25 +8,22 @@ import zipfile
 import zlib
 
 
-def select_member(names, requested):
-    if requested is not None:
-        matches = [name for name in names if name == requested]
-    else:
-        names = [name for name in names
-                 if not any(part.startswith('.') or part == '__MACOSX'
-                            for part in PurePosixPath(name).parts)]
-        candidates = [name for name in names
-                      if PurePosixPath(name).suffix.lower() in ('.txt', '.json', '.log')
-                      or PurePosixPath(name).name.lower() == 'iblinkinfo']
-        matches = candidates or names
+def select_member(names):
+    names = [name for name in names
+             if not any(part.startswith('.') or part == '__MACOSX'
+                        for part in PurePosixPath(name).parts)]
+    candidates = [name for name in names
+                  if PurePosixPath(name).suffix.lower() in ('.txt', '.log')
+                  or PurePosixPath(name).name.lower() == 'iblinkinfo']
+    matches = candidates or names
     if len(matches) != 1:
         listing = ', '.join(repr(name) for name in names[:20]) or '(none)'
-        raise ValueError('Archive input must identify exactly one regular file; '
-                         'use --input-member with its exact name. Members: ' + listing)
+        raise ValueError('Archive must contain exactly one candidate scan file; '
+                         'provide a single-scan archive. Members: ' + listing)
     return matches[0]
 
 
-def read_input(path, member=None):
+def read_input(path):
     """Return decoded text and its container/member provenance."""
     try:
         if zipfile.is_zipfile(path):
@@ -34,19 +31,17 @@ def read_input(path, member=None):
                 entries = [entry for entry in archive.infolist()
                            if not entry.is_dir()
                            and (entry.external_attr >> 16) & 0o170000 != 0o120000]
-                name = select_member([entry.filename for entry in entries], member)
+                name = select_member([entry.filename for entry in entries])
                 data = archive.read(next(entry for entry in entries if entry.filename == name))
                 source = str(path) + '!' + name
         elif tarfile.is_tarfile(path):
             with tarfile.open(path, 'r:*') as archive:
                 entries = [entry for entry in archive.getmembers() if entry.isfile()]
-                name = select_member([entry.name for entry in entries], member)
+                name = select_member([entry.name for entry in entries])
                 with archive.extractfile(next(entry for entry in entries if entry.name == name)) as stream:
                     data = stream.read()
                 source = str(path) + '!' + name
         else:
-            if member is not None:
-                raise ValueError('--input-member requires a ZIP or tar archive')
             with path.open('rb') as stream:
                 magic = stream.read(6)
             opener = (gzip.open if magic.startswith(b'\x1f\x8b') else

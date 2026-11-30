@@ -95,7 +95,7 @@ class TopologyTests(unittest.TestCase):
         self.assertEqual(topology['unresolved_switches'], 2)
         self.assertTrue(all(n['layer'] is None for n in topology['switches']))
 
-    def test_manual_roles_win_and_persist_across_snapshot_import(self):
+    def test_manual_roles_win_and_remain_in_the_model(self):
         text, ids = two_tier(); snapshot = parse(text)
         topology = infer(snapshot, {ids['l0']: 'core', ids['s0']: 'leaf'})
         records = {n['node']: n for n in topology['switches']}
@@ -214,10 +214,10 @@ class TopologyTests(unittest.TestCase):
     def test_cli_roles_file(self):
         text, ids = two_tier()
         with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            root = Path(folder); raw = root / 'scan.txt'; roles = root / 'roles.json'; out = root / 'scan.json'
+            root = Path(folder); raw = root / 'scan.txt'; roles = root / 'roles.json'; out = root / 'scan.html'
             raw.write_text(text); roles.write_text(json.dumps({'roles': {ids['s0']: 'core'}}))
-            self.assertEqual(main(['--input', str(raw), '--roles', str(roles), '--json', str(out)]), 1)
-            snapshot = json.loads(out.read_text())
+            self.assertEqual(main(['--input', str(raw), '--roles', str(roles), '--html', str(out)]), 1)
+            snapshot = json.loads(out.read_text().split('<script id="data" type="application/json">')[1].split('</script>')[0])
             self.assertEqual(snapshot['role_overrides'][ids['s0']], 'core')
 
     def test_host_outlier_can_change_switch_set(self):

@@ -10,9 +10,10 @@ class Element{
 }
 const descendants=e=>e.children.flatMap(c=>[c,...descendants(c)]);
 const ids=new Map(),get=id=>{if(!ids.has(id))ids.set(id,new Element(id));return ids.get(id);};
-get('search').value='';get('internal').checked=false;get('chassis').checked=true;get('connection-view').value='all';get('plane-filter').value='';
-const document={getElementById:get,createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag)};
+get('search').value='';get('chassis').checked=true;get('connection-view').value='all';get('plane-filter').value='';
 const html=fs.readFileSync(process.argv[2],'utf8');
+const declaredIds=new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(match=>match[1]));
+const document={getElementById:id=>{assert(declaredIds.has(id)||id==='review-test','script references a removed DOM element: '+id);return get(id);},createElement:tag=>new Element(tag),createElementNS:(_,tag)=>new Element(tag)};
 get('data').textContent=html.split('<script id="data" type="application/json">')[1].split('</script>')[0];
 const script=html.split('</script><script>')[1].split('</script>')[0];
 const context=vm.createContext({document,setTimeout,clearTimeout,console});
@@ -30,7 +31,7 @@ assert(html.includes('Collection info and advanced settings'));
 assert.equal((html.match(/id="group-device-input"/g)||[]).length,1,'search and hostlist selection share one input');
 assert(!html.includes('id="apply-group-review"'),'no second apply step');
 assert(!html.includes('id="group-device-search"')&&!html.includes('id="group-device-names"'));
-for(const id of ['graph','hierarchy','expand-hosts','fit-graph','zoom-graph','show-nonactive','all-layers'])assert(!html.includes('id="'+id+'"'),'removed duplicate control '+id);
+for(const id of ['simple-graph','selection-sketch','connectivity','reset','group-clear-draft','graph','hierarchy','expand-hosts','fit-graph','zoom-graph','show-nonactive','all-layers'])assert(!html.includes('id="'+id+'"'),'removed duplicate control '+id);
 const expectedLayers=['layers','navigation','group','switch-group'].includes(process.argv[3])?[2,1,0,-1]:
  ['simple','field','lateral','host-count'].includes(process.argv[3])||process.argv[3].startsWith('capacity-')?[1,0,-1]:[0,-1];
 assert.deepEqual(get('architecture').children.filter(e=>e.className==='architecture-tier').map(e=>e.attrs['data-layer']),expectedLayers);
@@ -53,10 +54,8 @@ assert.match(text(firstHost),/\d+ adapters · \d+ switches/);
 firstHost.onclick();assert.equal(run('selected'),hostId);
 assert.equal(get('architecture').children.find(e=>e.attrs['data-position']==='center').attrs['data-layer'],-1);
 get('architecture-back').onclick();assert.equal(run('selected'),null);assert(hostCards().some(e=>e.attrs['data-group']===hostId));
-const hostSearch=descendants(get('architecture')).find(e=>e.attrs['aria-label']==='Find overview host');
-hostSearch.value=run('groups.get('+JSON.stringify(hostId)+').label');hostSearch.oninput();assert(hostCards().some(e=>e.attrs['data-group']===hostId));
-hostSearch.value='__no_such_host__';hostSearch.oninput();assert.equal(hostCards().length,0);
-hostSearch.value='';hostSearch.oninput();hostToggle().onclick();assert.equal(hostCards().length,0);
+assert(!descendants(get('architecture')).some(e=>e.tag==='input'),'expanded Hosts uses the unified selector, with no second search box');
+hostToggle().onclick();assert.equal(hostCards().length,0);
 // Review diagrams are lazy, draw every available unit/model, and retain raw evidence separately.
 for(const explanation of descendants(get('findings')).filter(e=>e.tag==='details'&&e.children[0]?.textContent==='Why this needs review')){
  assert(!explanation.querySelector('svg'));explanation.open=true;explanation.ontoggle();
@@ -93,17 +92,19 @@ if(process.argv[3].startsWith('capacity-')){
   const center=architectureDevices().find(e=>e.attrs['data-basis']==='focus');assert(center.className.includes('high-risk'));
   assert.match(text(get('issues-summary')),/potential capacity bottlenecks/);
  }
- }else if(process.argv[3]==='connection-plan'){
+ }else if(process.argv[3]==='connection-conflict'){
  namedCard('Leaf-1').onclick();
  const changed=namedCard('demo-03'),unchanged=namedCard('demo-01');
- assert(changed.className.includes('high-risk'));assert.match(text(changed),/plan differences/);
+ assert(changed.className.includes('high-risk'));assert.match(text(changed),/unverified/);
  assert(!unchanged.className.includes('review'));assert.equal(unchanged.attrs['data-connection-status'],'observed-active');
 }else if(process.argv[3]==='lateral'){
  const card=architectureDevices().find(e=>e.attrs['aria-label'].endsWith(' wrong-SPINE-0'));card.onclick();
  const other=get('architecture').children.find(e=>e.attrs['data-position']==='other');
  assert(other);assert.match(text(other),/wrong-SPINE-1/);
  assert.match(text(get('issues-summary')),/outside the inferred layer pattern/);
- const peer=descendants(other).find(e=>e.tag==='button');assert(peer.className.includes('review'),'a same-layer link warning belongs to this pair');peer.onclick();
+ const peer=descendants(other).find(e=>e.tag==='button');assert(peer.className.includes('review'),'a same-layer link warning belongs to this pair');
+ const lateralRecord=descendants(get('selected-neighbors')).find(e=>e.attrs['data-peer']===peer.attrs['data-group']);assert(lateralRecord);lateralRecord.onclick();assert.equal(rows().length,1);
+ peer.onclick();
  assert.match(text(get('architecture-title')),/wrong-SPINE-1/);get('architecture-back').onclick();
  assert.match(text(get('architecture-title')),/wrong-SPINE-0/);
  }else if(process.argv[3]==='host-count'){
@@ -111,16 +112,19 @@ if(process.argv[3].startsWith('capacity-')){
  const assertHost=(connections,connected,unready)=>{
   assert.match(text(get('selection-counts')),new RegExp('8 network adapters · '+connected+' with observed connections.*'+connections+' reported connection records'));
   assert.match(text(get('selection-counts')),new RegExp(unready+' not Active / unverified'));
-  assert(!text(get('selection-counts')).includes('down'));assert(get('selection-sketch').hidden);
+  assert(!text(get('selection-counts')).includes('down'));assert(!html.includes('id="selection-sketch"'));
   const center=get('architecture').children.find(e=>e.attrs['data-position']==='center');assert.match(text(center),/8 adapters/);assert(!text(center).includes('↓'));
   assert.equal(get('selected-neighbors').children.length,1);
  };
- assertHost(29,8,1);
+ assertHost(29,8,1);get('show-selected-ports').onclick();assert.equal(rows().length,29);
  assert.equal(descendants(get('host-adapters')).filter(e=>e.tag==='tbody').flatMap(e=>e.children).length,8);
  const row=()=>descendants(get('host-adapters')).find(e=>e.tag==='tr'&&text(e).includes('rdma_7'));
  assert.match(text(row()),/Initialize/);assert.equal((text(row()).match(/Not observed/g)||[]).length,3);
- get('plane-filter').value=run('topology.components.find(c=>c.unit==="U1").id');get('plane-filter').onchange();assertHost(8,8,1);
- get('plane-filter').value=run('topology.components.find(c=>c.unit==="U2").id');get('plane-filter').onchange();assertHost(7,7,0);assert.match(text(row()),/Not observed/);
+ get('plane-filter').value=run('topology.components.find(c=>c.unit==="U1").id');get('plane-filter').onchange();assertHost(8,8,1);get('show-selected-ports').onclick();assert.equal(rows().length,8);
+ get('plane-filter').value=run('topology.components.find(c=>c.unit==="U2").id');get('plane-filter').onchange();assertHost(7,7,0);get('show-selected-ports').onclick();assert.equal(rows().length,7);assert(!text(get('detail')).includes('/U1'));assert.match(text(row()),/Not observed/);
+ const connectedLeaf=architectureDevices().find(e=>e.attrs['data-layer']===0);connectedLeaf.onclick();get('show-selected-ports').onclick();
+ const capacityRows=descendants(get('capacity')).filter(e=>e.tag==='tbody').flatMap(e=>e.children);assert.equal(capacityRows.length,1);assert.match(text(capacityRows[0]),/U2/);
+
 }else if(process.argv[3]==='simple'){
  assert(!get('advanced-view').open&&!get('evidence-panel').open);
  namedCard('wrong-SPINE-0').onclick();
@@ -128,16 +132,13 @@ if(process.argv[3].startsWith('capacity-')){
  assert(missingPeer.className.includes('review'));assert.match(text(missingPeer),/possible gaps/);
  assert(inactivePeer.className.includes('review'));assert.match(text(inactivePeer),/not Active/);
  assert(!get('evidence-panel').open,'choosing a switch must not expose full port tables');
- const blocks=()=>descendants(get('simple-graph')).filter(e=>e.attrs.class==='simple-block');
- assert.equal(blocks().length,3);
- assert.match(text(get('simple-graph')),/2 working connections/);
- assert.match(text(get('simple-graph')),/1 possibly missing/);
- assert.match(text(get('simple-graph')),/1 not ready/);
- blocks()[0].onclick();assert(get('evidence-panel').open);
+ const action=direction=>descendants(get('selected-neighbors')).find(e=>e.className==='connection-review-action'&&e.attrs['data-direction']===direction);
+ assert.match(text(action('up')),/flagged connections \(2\)/);
+ action('up').onclick();assert(get('evidence-panel').open);
  assert.equal(rows().length,2,'show one non-Active circuit and one gap, not healthy circuits');
  const all=descendants(get('detail')).find(e=>e.tag==='button'&&e.textContent==='Show all 3 observed connections');
  assert(all);all.onclick();assert.equal(rows().length,4);
- blocks()[2].onclick();assert.equal(run('currentView()'),'host-leaf');assert.equal(rows().length,1);
+ action('down').onclick();assert.equal(run('currentView()'),'host-leaf');assert.equal(rows().length,1);
 }else if(process.argv[3]==='layers'){
  assert.equal(architectureDevices().length,10);
  const coreCard=architectureDevices().find(e=>e.attrs['data-layer']===2),spineCard=architectureDevices().find(e=>e.attrs['data-layer']===1);
@@ -148,10 +149,10 @@ if(process.argv[3].startsWith('capacity-')){
  card.onclick();assert(!get('switch-selection').hidden);
  assert.equal(architectureDevices().length,7,'selecting a Leaf must show its four Spines, itself and its two hosts');
  assert.match(text(get('selected-neighbors')),/box-b-/);assert.match(text(get('selected-neighbors')),/host-/);
- get('reset').onclick();assert(get('switch-selection').hidden);
+ get('architecture-overview').onclick();assert(get('switch-selection').hidden);
  get('connection-view').value='leaf-spine';get('connection-view').onchange();
  assert.equal(devices().length,10,'connection type does not hide architecture tiers');
- const leaf=devices().find(e=>e.attrs['data-layer']===0);leaf.onclick();
+ const leaf=devices().find(e=>e.attrs['data-layer']===0);leaf.onclick();assert(get('evidence-panel').hidden);get('show-selected-ports').onclick();
  assert.equal(rows().length,4,'Leaf–Spine source records include only uplinks');
  assert.match(text(get('capacity')),/0.50:1/);
  get('search').value='';setView('host-leaf');namedCard('box-a-0').onclick();
@@ -163,14 +164,14 @@ if(process.argv[3].startsWith('capacity-')){
  get('group-review').open=true;get('group-review').ontoggle();
  get('group-device-input').value='host-0';get('group-device-input').oninput();
  const check=descendants(get('group-device-list')).find(e=>e.tag==='input');assert(check);check.checked=true;check.onchange();
- assert.equal(run('draftReviewNodes.size'),1);
+ assert.equal(run('reviewNodes.size'),1);
  get('group-device-input').value='host-';get('group-device-input').oninput();assert.equal(get('group-list-view').value,'all');
  assert.equal(descendants(get('group-device-list')).filter(e=>e.tag==='input').length,8);
- get('group-select-names').onclick();assert.equal(run('draftReviewNodes.size'),8);assert.equal(get('group-list-view').value,'selected');assert.match(text(get('group-name-status')),/8 matching devices selected/);
+ get('group-select-names').onclick();assert.equal(run('reviewNodes.size'),8);assert.equal(get('group-list-view').value,'selected');assert.match(text(get('group-name-status')),/8 matching devices selected/);
  assert.equal(run('reviewSeedIds.size'),8);
- get('group-device-input').value='host-0';get('group-device-input').oninput();get('group-select-names').onclick();assert.equal(run('draftReviewNodes.size'),1);
+ get('group-device-input').value='host-0';get('group-device-input').oninput();get('group-select-names').onclick();assert.equal(run('reviewNodes.size'),1);
  get('group-device-input').value='host-[0-1],not-a-device';get('group-select-names').onclick();
- assert.match(text(get('group-name-status')),/Not found: not-a-device/);assert.equal(run('draftReviewNodes.size'),1,'unmatched lists must not silently select a subset');
+ assert.match(text(get('group-name-status')),/Not found: not-a-device/);assert.equal(run('reviewNodes.size'),1,'unmatched lists must not silently select a subset');
  get('group-device-input').value='host-[0-1]';get('group-select-names').onclick();
  assert.equal(get('group-list-view').value,'selected');assert.equal(get('group-device-input').value,'');
  const selectedChecks=()=>descendants(get('group-device-list')).filter(e=>e.tag==='input');
@@ -188,7 +189,7 @@ if(process.argv[3].startsWith('capacity-')){
  get('group-device-input').value='host-1';get('group-device-input').oninput();assert.equal(selectedChecks().length,1);
  selectedChecks()[0].checked=true;selectedChecks()[0].onchange();
  get('group-device-input').value='';get('group-list-view').value='selected';get('group-list-view').onchange();assert.equal(selectedChecks().length,2);assert(selectedChecks().every(e=>e.checked));
- assert.equal(run('draftReviewNodes.size'),2);
+ assert.equal(run('reviewNodes.size'),2);
  assert.equal(run('reviewSeedIds.size'),2);assert.equal(run('reviewGroupIds.size'),9,'two hosts, their Leaf, four Spines and two Cores');assert.equal(architectureDevices().length,7);hostToggle().onclick();assert.equal(hostCards().length,2);hostToggle().onclick();
  assert.match(text(get('group-review-status')),/2 selected devices.*1 direct review items/);
  assert.match(text(get('group-review-status')),/shared upstream review items/);
@@ -234,7 +235,7 @@ if(process.argv[3].startsWith('capacity-')){
  const core=named('box-c-0');assert(core.className.includes('review'));assert.match(text(core),/not Active/);
  core.onclick();assert.equal(cards().length,5);assert.match(text(center()),/box-c-0/);
  assert.match(text(get('issues-title')),/box-c-0/);assert.match(text(get('issues-summary')),/1 connections seen but not Active/);
- run('showLinks(inactive.filter(l=>linkInView(l)&&[l.a,l.b].some(e=>membership.get(e.node)===selected)))');assert.equal(rows().length,1);
+ run('showLinks(D.links.filter(l=>!l.active).filter(l=>linkInView(l)&&[l.a,l.b].some(e=>membership.get(e.node)===selected)))');assert.equal(rows().length,1);
  get('plane-filter').value=run('topology.components[0].id');get('plane-filter').onchange();
  named('box-b-0').onclick();assert.equal(cards().length,7);assert.match(text(center()),/box-b-0/);
  assert(cards().find(e=>e.attrs['data-basis']==='focus').className.includes('high-risk'),'Spine oversubscription with Core must be high priority');
@@ -290,21 +291,22 @@ if(process.argv[3].startsWith('capacity-')){
  get('group-device-input').value='HGX[082,138,609,619,654],HGX[390-443]';get('group-select-names').onclick();
  assert.equal(get('group-list-view').value,'selected');assert.equal(get('group-device-input').value,'');assert.equal(run('groupPickerPage'),0);
  const previewChecks=()=>descendants(get('group-device-list')).filter(e=>e.tag==='input');
- assert.equal(run('new Set([...draftReviewNodes].map(id=>membership.get(id))).size'),59);assert.equal(previewChecks().length,40);assert(previewChecks().every(e=>e.checked));
+ assert.equal(run('new Set([...reviewNodes].map(id=>membership.get(id))).size'),59);assert.equal(previewChecks().length,40);assert(previewChecks().every(e=>e.checked));
  const previewNext=descendants(get('group-device-list')).find(e=>e.tag==='button'&&e.textContent==='Next');previewNext.onclick();assert.equal(previewChecks().length,19);assert(previewChecks().every(e=>e.checked));
- previewChecks()[0].checked=false;previewChecks()[0].onchange();assert.equal(previewChecks().length,18);assert.match(text(get('group-draft-status')),/58 devices selected/);
- assert.equal(run('reviewSeedIds.size'),58);get('group-clear-draft').onclick();assert.equal(run('reviewNodes.size'),0);assert.equal(get('group-list-view').value,'all');assert.equal(run('draftReviewNodes.size'),0);get('group-review').open=false;
- hostToggle().onclick();
- const hgxSearch=descendants(get('architecture')).find(e=>e.attrs['aria-label']==='Find overview host');hgxSearch.value='HGX082';hgxSearch.oninput();
+ previewChecks()[0].checked=false;previewChecks()[0].onchange();assert.equal(previewChecks().length,18);assert.match(text(get('group-selection-status')),/58 devices selected/);
+ assert.equal(run('reviewSeedIds.size'),58);get('clear-group-review').onclick();assert.equal(run('reviewNodes.size'),0);assert.equal(get('group-list-view').value,'all');assert.equal(run('reviewNodes.size'),0);get('group-review').open=false;
+ get('group-review').open=true;get('group-review').ontoggle();get('group-device-input').value='HGX082';get('group-select-names').onclick();
+ hostToggle().onclick();assert.equal(hostCards().length,1);assert(!descendants(get('architecture')).some(e=>e.tag==='input'));
  namedCard('HGX082').onclick();assert.match(text(get('selection-counts')),/8 network adapters.*29 reported connection records \(28 Active, 1 not Active/);
- assert(!text(get('selection-counts')).includes('down'));assert(get('selection-sketch').hidden);
+ assert(!text(get('selection-counts')).includes('down'));assert(!html.includes('id="selection-sketch"'));
  assert.equal(descendants(get('host-adapters')).filter(e=>e.tag==='tbody').flatMap(e=>e.children).length,8);
  const rdma7=descendants(get('host-adapters')).find(e=>e.tag==='tr'&&text(e).includes('rdma_7'));assert(rdma7);assert.match(text(rdma7),/Initialize/);assert.equal((text(rdma7).match(/Not observed/g)||[]).length,3);
  assert(!text(get('selected-neighbors')).includes('Down connections'));
  get('plane-filter').value=run('topology.components.find(c=>c.unit==="U2").id');get('plane-filter').onchange();
  assert.match(text(get('selection-counts')),/8 network adapters · 7 with observed connections.*7 reported connection records/);
- get('reset').onclick();get('plane-filter').value='';get('plane-filter').onchange();
- const resetHostSearch=descendants(get('architecture')).find(e=>e.attrs['aria-label']==='Find overview host');resetHostSearch.value='';resetHostSearch.oninput();hostToggle().onclick();
+ get('show-selected-ports').onclick();assert.equal(rows().length,7,'source port records respect unit scope');
+ get('architecture-overview').onclick();get('plane-filter').value='';get('plane-filter').onchange();
+ get('clear-group-review').onclick();hostToggle().onclick();
  const anomalousHosts=run('[...new Set(findings.filter(f=>f.host).map(f=>f.host))]');
  get('group-review').open=true;get('group-review').ontoggle();
  get('group-device-input').value=anomalousHosts.slice(0,2).join('\n');get('group-select-names').onclick();
@@ -337,32 +339,32 @@ if(process.argv[3].startsWith('capacity-')){
  assert.equal(architectureDevices().length,127,'focused Leaf has 72 Spines, 54 hosts and itself');
  assert.match(text(get('issues-title')),/R241-P04-LEAF-03/);
  get('plane-filter').value=run('topology.components.find(c=>c.unit==="U1").id');get('plane-filter').onchange();
- assert.match(text(get('simple-graph')),/8 possibly missing/);
+ assert.match(text(get('selected-neighbors')),/flagged connections \(8\)/);
  assert(!get('advanced-view').open&&!get('evidence-panel').open);
- const blocks=()=>descendants(get('simple-graph')).filter(e=>e.attrs.class==='simple-block');
- blocks()[0].onclick();assert.equal(rows().length,8,'start with the eight gap candidates only');
+ const action=direction=>descendants(get('selected-neighbors')).find(e=>e.className==='connection-review-action'&&e.attrs['data-direction']===direction);
+ action('up').onclick();assert.equal(rows().length,8,'start with the eight gap candidates only');
  get('plane-filter').value=run('topology.components.find(c=>c.unit==="U3").id');get('plane-filter').onchange();
- assert.match(text(get('simple-graph')),/8 not ready/);
- blocks()[0].onclick();assert.equal(rows().length,8,'U3 shows eight non-Active paired circuits');
+ assert.match(text(get('selected-neighbors')),/not Active/);
+ action('up').onclick();assert.equal(rows().length,8,'U3 shows eight non-Active paired circuits');
  get('plane-filter').value=run('topology.components.find(c=>c.unit==="U1").id');get('plane-filter').onchange();
  get('focus-switch').value='';get('focus-switch').onchange();
  assert.equal(devices().length,152);
  assert.equal(run('currentView()'),'all');
  const spines=devices().filter(e=>e.attrs['data-layer']===1),leaves=devices().filter(e=>e.attrs['data-layer']===0);
  assert.equal(spines.length,72);assert.equal(leaves.length,80);
- spines[0].onclick();assert(rows().length>0&&rows().length<=100);
+ spines[0].onclick();assert(get('evidence-panel').hidden);get('show-selected-ports').onclick();assert(rows().length>0&&rows().length<=100);
  assert.deepEqual(get('architecture').children.filter(e=>e.className==='architecture-tier').map(e=>e.attrs['data-position']),['center','down'],'a Spine without Core neighbors must not get an empty upper tier');
- const leaf=devices().find(e=>e.attrs['data-layer']===0);leaf.onclick();
+ const leaf=devices().find(e=>e.attrs['data-layer']===0);leaf.onclick();get('show-selected-ports').onclick();
  assert.match(text(get('capacity')),/Active uplinks/);
- get('reset').onclick();get('search').value='rdma_7';run('applySearch()');
+ get('architecture-overview').onclick();get('search').value='rdma_7';run('applySearch()');
  assert.equal(rows().length,100);assert(get('evidence-panel').open);assert.match(text(get('detail')),/rdma_7/);
- run('showLinks(inactive.filter(linkInView))');assert.equal(rows().length,run('inactive.filter(linkInView).length'));assert.match(text(get('detail')),/Initialize/);
+ run('showLinks(D.links.filter(l=>!l.active).filter(linkInView))');assert.equal(rows().length,run('D.links.filter(l=>!l.active).filter(linkInView).length'));assert.match(text(get('detail')),/Initialize/);
  console.log('coverage',text(get('check-coverage')));
 }else if(process.argv[3]==='large'){
  setView('host-leaf');devices()[0].onclick();get('connection-view').value='host-leaf';run('draw();applySearch()');assert.equal(rows().length,100,'source ports must be paged');
  const next=descendants(get('detail')).find(e=>e.tag==='button'&&e.textContent==='Next');
  assert(next&&!next.disabled);const first=text(rows()[0]);next.onclick();assert.notEqual(text(rows()[0]),first);
- get('reset').onclick();hostToggle().onclick();assert.equal(hostCards().length,48);
+ get('architecture-overview').onclick();hostToggle().onclick();assert.equal(hostCards().length,48);
  const hostsLayer=get('architecture').children.find(e=>e.attrs['data-layer']===-1);
  const hostNext=descendants(hostsLayer).find(e=>e.tag==='button'&&e.textContent==='Next');
  const oldHost=hostCards()[0].attrs['data-group'];hostNext.onclick();assert.notEqual(hostCards()[0].attrs['data-group'],oldHost);
@@ -371,7 +373,7 @@ if(process.argv[3].startsWith('capacity-')){
  setView('all');get('search').value='Polling';run('applySearch()');assert.equal(rows().length,2);
 }else{
  setView('host-leaf');hostToggle().onclick();assert.equal(hostCards().length,3);
- namedCard('demo-03').onclick();assert.equal(rows().length,2);
+ namedCard('demo-03').onclick();assert(get('evidence-panel').hidden);assert.equal(rows().length,0);get('show-selected-ports').onclick();assert.equal(rows().length,2);
  get('search').value='HCA-1';run('applySearch()');assert.equal(rows().length,1);assert(get('evidence-panel').open);
  get('search').value='';run('showLinks(D.links.slice(0,1))');
  assert.equal(rows().length,1);assert.match(text(get('detail')),/Endpoint A/);assert.match(text(get('detail')),/Endpoint B/);

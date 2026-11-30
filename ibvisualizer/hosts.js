@@ -1,15 +1,17 @@
 "use strict";
+const hostConnectionCache=new Map();
 function hostConnections(g){
+ if(hostConnectionCache.has(g.id))return hostConnectionCache.get(g.id);
  const adapters=g.nodes.filter(n=>n.kind==='CA'&&!n.internal),ids=new Set(adapters.map(n=>n.id));
  const links=new Map();
  for(const id of ids)for(const p of portsByNode.get(id)||[])for(const link of linksByPort.get(endpointKey(p))||[]){
   const remote=ids.has(link.a.node)?link.b:link.a;
-  if(N.get(remote.node)?.kind==='Switch'&&linkInPlane(link)&&linkInReview(link))links.set(link.id,link);
+  if(N.get(remote.node)?.kind==='Switch'&&linkInScope(link))links.set(link.id,link);
  }
  const rows=[...links.values()],connected=new Set(),peers=new Set();
  for(const link of rows){const local=ids.has(link.a.node)?link.a:link.b,remote=local===link.a?link.b:link.a;connected.add(local.node);peers.add(membership.get(remote.node));}
  const active=rows.filter(l=>l.active&&l.reciprocal&&!l.conflict).length;
- return {adapters,links:rows,connected:connected.size,peers:peers.size,active,unready:rows.length-active};
+ const result={adapters,links:rows,connected:connected.size,peers:peers.size,active,unready:rows.length-active};hostConnectionCache.set(g.id,result);return result;
 }
 function hostCardLabel(g){const h=hostConnections(g);return h.adapters.length+' adapters · '+h.peers+' switches';}
 function drawHostAdapters(g,h){

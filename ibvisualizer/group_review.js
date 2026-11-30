@@ -1,6 +1,6 @@
 "use strict";
 // Store GUIDs so a reviewed device set survives changes to chassis grouping.
-let reviewNodes=new Set(),draftReviewNodes=new Set(),reviewGroupIds=new Set(),reviewSeedIds=new Set(),groupPickerPage=0;
+let reviewNodes=new Set(),reviewGroupIds=new Set(),reviewSeedIds=new Set(),groupPickerPage=0;
 function groupInReview(g){return !reviewNodes.size||reviewGroupIds.has(g.id);}
 function linkInReview(link){return !reviewNodes.size||[link.a,link.b].every(e=>reviewGroupIds.has(membership.get(e.node)));}
 function buildGroupReview(){
@@ -64,30 +64,30 @@ function drawGroupStatus(){
  const switchScope=switchGroupReview();
  const switches=[...reviewGroupIds].filter(id=>!reviewSeedIds.has(id)&&groups.get(id).kind==='Switch').length;
  if(!reviewSeedIds.size){status.textContent='No selected devices connect in this scope. Change Scope or clear the group filter.';return;}
- status.textContent=reviewSeedIds.size+' selected devices in scope · '+switches+(switchScope?' connected switches · ':' upstream switches · ')+direct+' direct review items · '+(items.length-direct)+(switchScope?' connected-infrastructure review items. Explicitly selected switches show upper and lower neighbors. Click a neighbor to explore further.':' shared upstream review items. Shared-switch findings may affect this group; they are not confirmed faults on the selected hosts. Host–Leaf connections belong to the selected hosts only.')+' Upstream links are shared, not per-host traffic paths. Diagram port counts cover this group; capacity assessments use the whole switch. Unknown roles may limit upstream tracing.';
+ status.textContent=reviewSeedIds.size+' selected devices in scope · '+switches+(switchScope?' connected switches · ':' upstream switches · ')+direct+' direct review items · '+(items.length-direct)+(switchScope?' connected-infrastructure review items. Switches include upper and lower neighbors.':' shared upstream review items. Shared risks are not confirmed faults on the selected hosts.');
 }
 function deviceListInput(value){return /[\[\],;\r\n]/.test(value);}
 function deviceMatchesQuery(g,query){return !query||g.label.toLowerCase().includes(query)||g.nodes.some(n=>n.id.toLowerCase().includes(query)||n.description.toLowerCase().includes(query));}
 function renderGroupPicker(){
  const value=$('group-device-input').value.trim(),query=deviceListInput(value)?'':value.toLowerCase(),selectedOnly=$('group-list-view').value==='selected';
  $('group-device-list-title').textContent=selectedOnly?'Selected devices':query?'Search results':'All candidate devices';
- const candidates=[...groups.values()].filter(g=>!g.nodes.every(n=>n.internal)&&(!selectedOnly||g.nodes.some(n=>draftReviewNodes.has(n.id)))&&deviceMatchesQuery(g,query))
+ const candidates=[...groups.values()].filter(g=>!g.nodes.every(n=>n.internal)&&(!selectedOnly||g.nodes.some(n=>reviewNodes.has(n.id)))&&deviceMatchesQuery(g,query))
   .sort((a,b)=>Number(b.kind!=='Switch')-Number(a.kind!=='Switch')||compare(a.label,b.label)||compare(a.id,b.id));
  const root=$('group-device-list');root.replaceChildren();
  if(groupPickerPage>=candidates.length)groupPickerPage=0;
  pager(root,candidates.length,groupPickerPage,40,start=>{groupPickerPage=start;renderGroupPicker();});
  const list=el('div',null,root);list.className='group-device-options';
  for(const g of candidates.slice(groupPickerPage,groupPickerPage+40)){
-  const label=el('label',null,list),check=el('input',null,label);check.type='checkbox';check.checked=g.nodes.some(n=>draftReviewNodes.has(n.id));check.setAttribute('data-group',g.id);
+  const label=el('label',null,list),check=el('input',null,label);check.type='checkbox';check.checked=g.nodes.some(n=>reviewNodes.has(n.id));check.setAttribute('data-group',g.id);
   el('span',(g.kind==='Switch'?'Switch · ':'Host / adapter · ')+g.label,label);
-  check.onchange=()=>{for(const n of g.nodes)if(check.checked)draftReviewNodes.add(n.id);else draftReviewNodes.delete(n.id);applyDeviceSelection();if(selectedOnly)renderGroupPicker();else updateGroupDraft();};
+  check.onchange=()=>{for(const n of g.nodes)if(check.checked)reviewNodes.add(n.id);else reviewNodes.delete(n.id);applyDeviceSelection();if(selectedOnly)renderGroupPicker();else updateSelectionStatus();};
  }
- if(!candidates.length)el('p',selectedOnly&&!draftReviewNodes.size?(deviceListInput(value)?'List entered. Click Select matches to review these devices.':'No devices selected. Switch to All devices to add devices.'):selectedOnly?'No selected device matches this search.':'No matching device in this snapshot.',root);
- updateGroupDraft();
+ if(!candidates.length)el('p',selectedOnly&&!reviewNodes.size?(deviceListInput(value)?'List entered. Click Select matches to review these devices.':'No devices selected. Switch to All devices to add devices.'):selectedOnly?'No selected device matches this search.':'No matching device in this snapshot.',root);
+ updateSelectionStatus();
 }
-function updateGroupDraft(){
- const count=new Set([...draftReviewNodes].map(id=>membership.get(id)).filter(Boolean)).size;
- $('group-draft-status').textContent=count?count+' devices selected · Diagram and issues updated':'No group filter · Showing all devices in scope';
+function updateSelectionStatus(){
+ const count=new Set([...reviewNodes].map(id=>membership.get(id)).filter(Boolean)).size;
+ $('group-selection-status').textContent=count?count+' devices selected · Diagram and issues updated':'No group filter · Showing all devices in scope';
 }
 function expandDeviceList(input,limit=10000){
  const tokens=[];let token='',depth=0;
@@ -131,16 +131,16 @@ function selectDeviceMatches(){
  }
  const message=$('group-name-status');
  if(unmatched.length||ambiguous.length||!names.length){message.textContent=[!names.length?'Enter device names, GUIDs or hostlists such as HGX[082,138,390-443].':'',unmatched.length?'Not found: '+unmatched.join(', '):'',ambiguous.length?'Ambiguous; use GUIDs: '+ambiguous.join(', '):''].filter(Boolean).join(' ');return;}
- draftReviewNodes=resolved;groupPickerPage=0;$('group-device-input').value='';$('group-list-view').value='selected';
+ reviewNodes=resolved;groupPickerPage=0;$('group-device-input').value='';$('group-list-view').value='selected';
  const count=new Set([...resolved].map(id=>membership.get(id))).size;
  message.textContent=(isList?'All '+names.length+' entries matched. ':count+' matching devices selected. ')+'Reviewing '+count+' devices now. Diagram and issues updated.';applyDeviceSelection();renderGroupPicker();
 }
 function applyDeviceSelection(){
- reviewNodes=new Set(draftReviewNodes);topologyHistory.length=0;
+ topologyHistory.length=0;
  const seeds=[...new Set([...reviewNodes].map(id=>membership.get(id)))];
  selected=seeds.length===1&&groups.get(seeds[0])?.kind==='Switch'?seeds[0]:null;
  $('finding-filter').value='';$('search').value='';$('connection-view').value='all';
- $('evidence-panel').open=false;$('evidence-panel').hidden=true;
+ closeEvidence();
  draw();
 }
 function initializeGroupReview(){
@@ -153,7 +153,6 @@ function initializeGroupReview(){
   renderGroupPicker();
  };
  $('group-select-names').onclick=selectDeviceMatches;
- $('group-clear-draft').onclick=()=>{draftReviewNodes.clear();$('group-name-status').textContent='';$('group-list-view').value='all';$('group-device-input').value='';groupPickerPage=0;applyDeviceSelection();renderGroupPicker();};
- $('clear-group-review').onclick=()=>{reviewNodes.clear();draftReviewNodes.clear();topologyHistory.length=0;selected=null;$('evidence-panel').hidden=true;$('evidence-panel').open=false;$('group-list-view').value='all';$('group-device-input').value='';groupPickerPage=0;draw();renderGroupPicker();};
- $('group-review').ontoggle=()=>{if($('group-review').open){draftReviewNodes=new Set(reviewNodes);$('group-list-view').value=reviewNodes.size?'selected':'all';$('group-device-input').value='';groupPickerPage=0;renderGroupPicker();}};
+ $('clear-group-review').onclick=()=>{reviewNodes.clear();$('group-name-status').textContent='';$('group-list-view').value='all';$('group-device-input').value='';groupPickerPage=0;applyDeviceSelection();renderGroupPicker();};
+ $('group-review').ontoggle=()=>{if($('group-review').open){$('group-list-view').value=reviewNodes.size?'selected':'all';$('group-device-input').value='';groupPickerPage=0;renderGroupPicker();}};
 }

@@ -12,8 +12,7 @@ List: HGX[082,138,609,619,654],HGX[390-443]"></textarea></label>
 <p class="note">Type part of a name or GUID to search, then check devices. Or enter names separated by commas or new lines, including Slurm-style lists, and click Select matches. Lists require exact matches; leading zeros are preserved. Matching a list or changing a checkbox immediately updates the diagram and issues.</p>
 <button id="group-select-names">Select matches</button><p id="group-name-status" role="status"></p>
 <label>List view <select id="group-list-view"><option value="all">All devices</option><option value="selected">Selected devices only</option></select></label>
-<h3 id="group-device-list-title">All candidate devices</h3><div id="group-device-list"></div><p id="group-draft-status" role="status"></p>
-<button id="group-clear-draft">Clear selection</button>
+<h3 id="group-device-list-title">All candidate devices</h3><div id="group-device-list"></div><p id="group-selection-status" role="status"></p>
 </details><button id="clear-group-review" hidden>Clear group filter</button></div>
 <p id="group-review-status" class="note" role="status"></p>
 <div class="architecture-navigation"><button id="architecture-back" disabled>Back</button><button id="architecture-overview" disabled>Full overview</button><nav id="architecture-trail" aria-label="Topology browsing path"></nav></div>
@@ -21,35 +20,28 @@ List: HGX[082,138,609,619,654],HGX[390-443]"></textarea></label>
 <div id="architecture" aria-label="Centered Core Spine Leaf Hosts architecture"></div>
 <p class="note architecture-key">Switch cards: ↑ Up ports · ↓ Down ports. Host cards show network adapters. Switch port counts include connections that are not Active. Overview and center-card colors describe device-wide issues; neighbor colors describe connections to the center. Red means high-priority review; yellow means other review items. Other device-wide risks on neighbors are separate notes. Capacity risks do not mean measured congestion. Dashed cards are suggested peers, not observed connections.</p>
 </section>
-<section class="simple-toolbar">
+<section class="detail-toolbar">
 <label>Connection details <select id="connection-view"><option value="all" selected>All layers / unresolved</option><option value="leaf-spine">Leaf ↔ Spine</option><option value="host-leaf">Host ↔ Leaf</option><option value="spine-core">Spine ↔ Core</option></select></label>
-<label>Switch <select id="focus-switch"><option value="">All switches in view</option></select></label>
-<button id="reset">Overview</button>
+<label>Focus switch <select id="focus-switch"><option value="">All switches in view</option></select></label>
 </section>
 <section id="switch-selection" hidden>
 <h2 id="selection-title">Selected switch connections</h2>
-<p id="selection-counts"></p><div id="host-adapters" hidden></div><div id="selected-neighbors"></div>
-<details id="selection-sketch" class="selection-sketch"><summary>Selected switch diagram</summary>
-<div class="simple-overview">
-<h2 id="simple-title">Wiring overview</h2><p id="simple-verdict"></p>
-<svg id="simple-graph" aria-label="Simple uplink and downlink overview"></svg>
-<p id="simple-name" class="note"></p>
-<div class="simple-legend"><span class="legend-green">● No warning here</span><span class="legend-amber">● Connection state / mapping to review</span><span class="legend-red">● High-priority potential capacity bottleneck</span></div>
-</div></details>
+<p id="selection-counts"></p><button id="show-selected-ports">View source port records</button><div id="host-adapters" hidden></div><div id="selected-neighbors"></div>
+
 </section>
 <section id="issues-panel"><h2 id="issues-title">Potential issues · whole fabric</h2><p id="issues-summary"></p>
-<label>Show <select id="finding-filter"><option value="">All review items</option><option value="inferred">Pattern-based warnings</option><option value="expected">Wiring-plan differences</option><option value="observation">Connections not Active</option><option value="baseline">Changes since earlier scan</option><option value="identity">Device-name questions</option></select></label>
+<label>Show <select id="finding-filter"><option value="">All review items</option><option value="inferred">Pattern-based warnings</option><option value="observation">Connections not Active</option><option value="identity">Device-name questions</option></select></label>
 <div id="findings"></div>
 <details id="evidence-panel" class="panel" hidden><summary>Selected connection records</summary>
-<div id="connectivity"></div><div id="capacity"></div>
-<h2 id="detail-title">Select a block to inspect its connections</h2><div id="portmap"></div><div id="detail"></div>
+<div id="capacity"></div>
+<h2 id="detail-title">Connection records</h2><div id="portmap"></div><div id="detail"></div>
 </details>
 <details id="advanced-view" class="panel"><summary>Collection info and advanced settings</summary>
 <p class="note">Use the diagram and Potential issues above for wiring checks. This section explains the imported data and controls device grouping.</p>
 <section><h2>Collection info</h2><p class="note">These totals describe the entire imported snapshot, regardless of the selected device or scope.</p>
 <p id="meta"></p><div id="stats"></div><p id="state-summary" class="note"></p></section>
 <section><h2>Check coverage</h2><p class="note" id="check-coverage"></p>
-<p class="note">Layers and suggested missing connections are inferred from the scan. They are not an approved wiring plan. An unobserved connection does not prove a missing cable.</p></section>
+<p class="note">Layers and suggested missing connections are inferred from the scan. Confirm inferred relationships against the actual build. An unobserved connection does not prove a missing cable.</p></section>
 <section><h2>Advanced settings</h2>
 <label><input id="chassis" type="checkbox" checked>Group switch units into physical switches</label>
 <p class="note">Uses structured device names to group units such as U1–U4. Uncheck to show each switch GUID separately. Grouping is inferred; specify known Core, Spine or Leaf roles with --roles.</p>

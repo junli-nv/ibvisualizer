@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from fixture import fabric
-from ibvisualizer.checks import compare, consistency, intent, operational
+from ibvisualizer.checks import consistency, operational
 from ibvisualizer.parser import parse
 from ibvisualizer.render import render
 from ibvisualizer.topology import infer
@@ -62,13 +62,13 @@ class JavascriptTests(unittest.TestCase):
                                         capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_connection_coloring_still_flags_real_wiring_plan_differences(self):
-        snapshot = parse(fabric(swapped=True))
-        snapshot['checks'] = consistency(snapshot) + compare(snapshot, intent(parse(fabric())))
+    def test_connection_coloring_still_flags_conflicting_peers(self):
+        snapshot = parse(fabric() + fabric(swapped=True))
+        snapshot['checks'] = consistency(snapshot) + operational(snapshot)
         snapshot['checks'] += infer(snapshot)['findings']
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'plan.html'; path.write_text(render(snapshot))
-            result = subprocess.run(['node', str(Path(__file__).with_name('report_harness.js')), str(path), 'connection-plan'], capture_output=True, text=True, timeout=30)
+            result = subprocess.run(['node', str(Path(__file__).with_name('report_harness.js')), str(path), 'connection-conflict'], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_same_layer_connection_is_not_hidden_by_focused_hierarchy(self):
