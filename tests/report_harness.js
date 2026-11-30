@@ -31,7 +31,7 @@ assert.equal((html.match(/id="group-device-input"/g)||[]).length,1,'search and h
 assert(!html.includes('id="apply-group-review"'),'no second apply step');
 assert(!html.includes('id="group-device-search"')&&!html.includes('id="group-device-names"'));
 for(const id of ['graph','hierarchy','expand-hosts','fit-graph','zoom-graph','show-nonactive','all-layers'])assert(!html.includes('id="'+id+'"'),'removed duplicate control '+id);
-const expectedLayers=['layers','navigation','group'].includes(process.argv[3])?[2,1,0,-1]:
+const expectedLayers=['layers','navigation','group','switch-group'].includes(process.argv[3])?[2,1,0,-1]:
  ['simple','field','lateral','host-count'].includes(process.argv[3])||process.argv[3].startsWith('capacity-')?[1,0,-1]:[0,-1];
 assert.deepEqual(get('architecture').children.filter(e=>e.className==='architecture-tier').map(e=>e.attrs['data-layer']),expectedLayers);
 const widths=get('architecture').children.filter(e=>e.className==='architecture-tier').map(e=>Number.parseFloat(e.style.width));
@@ -84,12 +84,26 @@ if(process.argv[3].startsWith('capacity-')){
   assert(leaf.className.includes('review'));assert(!leaf.className.includes('high-risk'));
   assert.match(text(get('issues-summary')),/more down ports than up ports/);
  }
+ spine.onclick();
+ const leafPeer=namedCard('capacity-leaf');assert(leafPeer);assert.equal(leafPeer.attrs['data-review-scope'],'connection');
+ assert(!leafPeer.className.includes('review'),'unrelated whole-switch capacity must not mark this healthy pair');assert(!leafPeer.className.includes('high-risk'));
+ assert.equal(leafPeer.attrs['data-connection-status'],'observed-active');assert.match(text(leafPeer),/Connections here: Active/);
+ if(process.argv[3]==='capacity-high'){
+  assert.match(text(leafPeer),/Device-wide capacity risk/);leafPeer.onclick();
+  const center=architectureDevices().find(e=>e.attrs['data-basis']==='focus');assert(center.className.includes('high-risk'));
+  assert.match(text(get('issues-summary')),/potential capacity bottlenecks/);
+ }
+ }else if(process.argv[3]==='connection-plan'){
+ namedCard('Leaf-1').onclick();
+ const changed=namedCard('demo-03'),unchanged=namedCard('demo-01');
+ assert(changed.className.includes('high-risk'));assert.match(text(changed),/plan differences/);
+ assert(!unchanged.className.includes('review'));assert.equal(unchanged.attrs['data-connection-status'],'observed-active');
 }else if(process.argv[3]==='lateral'){
  const card=architectureDevices().find(e=>e.attrs['aria-label'].endsWith(' wrong-SPINE-0'));card.onclick();
  const other=get('architecture').children.find(e=>e.attrs['data-position']==='other');
  assert(other);assert.match(text(other),/wrong-SPINE-1/);
  assert.match(text(get('issues-summary')),/outside the inferred layer pattern/);
- const peer=descendants(other).find(e=>e.tag==='button');peer.onclick();
+ const peer=descendants(other).find(e=>e.tag==='button');assert(peer.className.includes('review'),'a same-layer link warning belongs to this pair');peer.onclick();
  assert.match(text(get('architecture-title')),/wrong-SPINE-1/);get('architecture-back').onclick();
  assert.match(text(get('architecture-title')),/wrong-SPINE-0/);
  }else if(process.argv[3]==='host-count'){
@@ -110,6 +124,9 @@ if(process.argv[3].startsWith('capacity-')){
 }else if(process.argv[3]==='simple'){
  assert(!get('advanced-view').open&&!get('evidence-panel').open);
  namedCard('wrong-SPINE-0').onclick();
+ const missingPeer=namedCard('wrong-LEAF-0'),inactivePeer=namedCard('wrong-LEAF-1');
+ assert(missingPeer.className.includes('review'));assert.match(text(missingPeer),/possible gaps/);
+ assert(inactivePeer.className.includes('review'));assert.match(text(inactivePeer),/not Active/);
  assert(!get('evidence-panel').open,'choosing a switch must not expose full port tables');
  const blocks=()=>descendants(get('simple-graph')).filter(e=>e.attrs.class==='simple-block');
  assert.equal(blocks().length,3);
@@ -184,6 +201,30 @@ if(process.argv[3].startsWith('capacity-')){
  assert(!namedCard('host-7'));get('architecture-back').onclick();assert.equal(run('findings.filter(f=>groupFindingRelation(f)).length'),groupItems);
  get('chassis').checked=false;get('chassis').onchange();assert.equal(run('reviewSeedIds.size'),2,'selection is stable across regrouping');
  get('clear-group-review').onclick();assert.equal(run('reviewNodes.size'),0);assert.equal(architectureDevices().length,10);assert.equal(run('findings.filter(f=>groupFindingRelation(f)).length'),before);
+ }else if(process.argv[3]==='switch-group'){
+ const pick=value=>{get('group-device-input').value=value;get('group-select-names').onclick();};
+ const center=()=>get('architecture').children.find(e=>e.attrs['data-position']==='center');
+ const down=()=>get('architecture').children.find(e=>e.attrs['data-position']==='down');
+ const up=()=>get('architecture').children.find(e=>e.attrs['data-position']==='up');
+ get('group-review').open=true;get('group-review').ontoggle();pick('box-b-0');
+ assert.match(text(center()),/box-b-0/);assert(up());assert(down());
+ assert.equal(architectureDevices().length,7,'selected Spine shows itself, two Cores and four Leaves');
+ assert.equal(run('[...focusNeighbors(groups.get(selected)).down.values()].length'),4);
+ assert.match(text(get('group-review-status')),/upper and lower neighbors/);
+ const seed=run('selected');namedCard('box-a-0').onclick();assert(up());assert(down());assert.match(text(down()),/host-0/);
+ assert.equal(architectureDevices().length,7,'Leaf drill-down shows its four Spines and two hosts');
+ get('architecture-back').onclick();assert.equal(run('selected'),seed);assert.equal(architectureDevices().length,7);
+ get('architecture-overview').onclick();get('focus-switch').value=seed;get('focus-switch').onchange();assert.equal(architectureDevices().length,7);
+ pick('box-c-0');assert(!up());assert(down());assert.equal(architectureDevices().length,5,'top Core still shows its four Spines');
+ namedCard('box-b-0').onclick();assert(up());assert(down());namedCard('box-a-0').onclick();assert(up());assert(down());assert.match(text(down()),/host-0/);
+ namedCard('host-0').onclick();assert(up());assert.match(text(get('selection-counts')),/1 network adapters · 1 with observed connections/);
+ get('architecture-back').onclick();assert.match(text(center()),/box-a-0/);assert(down());get('architecture-back').onclick();assert.match(text(center()),/box-b-0/);assert(down());
+
+ pick('box-a-0');assert(up());assert(down());assert.equal(architectureDevices().length,7,'selected Leaf includes hosts as well as Spines');
+ assert.match(text(get('selected-neighbors')),/Connected-host connections/);
+ pick('host-0');assert.equal(run('selected'),null,'host-only groups preserve the overview');
+ assert(!run('reviewGroupIds.has("host:host-1")'),'switch exploration does not leak into a later host-only selection');
+ get('clear-group-review').onclick();
 }else if(process.argv[3]==='navigation'){
  const cards=architectureDevices;
  const named=name=>cards().find(e=>e.attrs['aria-label'].endsWith(' '+name));
@@ -216,6 +257,25 @@ if(process.argv[3].startsWith('capacity-')){
  named('box-c-0').onclick();named('box-b-0').onclick();named('box-a-0').onclick();get('architecture-overview').onclick();
  assert.equal(cards().length,10);assert(get('architecture-back').disabled);assert(get('switch-selection').hidden);
 }else if(process.argv[3]==='field'){
+ get('group-review').open=true;get('group-review').ontoggle();get('group-device-input').value='MY-CBJ4-AI-BE-R065-SPINE-71';get('group-select-names').onclick();
+ const spineId=run('selected');assert(spineId);assert.match(text(get('architecture-title')),/SPINE-71/);
+ const healthyCapacityPeer=architectureDevices().find(e=>e.attrs['aria-label'].includes('R080-P02-LEAF-07'));
+ assert(healthyCapacityPeer);assert.equal(healthyCapacityPeer.attrs['data-up'],4);assert.equal(healthyCapacityPeer.attrs['data-down'],0);
+ assert(!healthyCapacityPeer.className.includes('review'));assert(!healthyCapacityPeer.className.includes('high-risk'));
+ assert.equal(healthyCapacityPeer.attrs['data-connection-status'],'observed-active');assert.match(text(healthyCapacityPeer),/Device-wide capacity risk/);
+ healthyCapacityPeer.onclick();assert(architectureDevices().find(e=>e.attrs['data-basis']==='focus').className.includes('high-risk'));
+ get('architecture-back').onclick();assert.equal(run('selected'),spineId);
+ assert(!architectureDevices().find(e=>e.attrs['aria-label'].includes('R080-P02-LEAF-07')).className.includes('high-risk'));
+
+ const spineDown=()=>get('architecture').children.find(e=>e.attrs['data-position']==='down');
+ assert(spineDown());assert.match(text(spineDown()),/LEAF/);assert(architectureDevices().length>1);
+ const observedLeafPeers=run('[...focusNeighbors(groups.get(selected)).down.values()].filter(p=>p.links.length).length');
+ const rawSpinePeerCount=run('new Set(D.links.filter(l=>linkInPlane(l)&&[l.a,l.b].some(e=>membership.get(e.node)===selected)).flatMap(l=>[l.a,l.b]).filter(e=>membership.get(e.node)!==selected&&N.get(e.node).kind==="Switch").map(e=>membership.get(e.node))).size');
+ assert.equal(observedLeafPeers,rawSpinePeerCount,'explicit Spine selection must retain all observed Leaf peers in scope');
+ const childLeaf=architectureDevices().find(e=>e.attrs['data-layer']===0);childLeaf.onclick();assert(get('architecture').children.some(e=>e.attrs['data-position']==='down'&&e.attrs['data-layer']===-1));
+ get('architecture-back').onclick();assert.equal(run('selected'),spineId);assert(spineDown());
+ get('architecture-overview').onclick();get('focus-switch').value=spineId;get('focus-switch').onchange();assert(spineDown());
+ get('clear-group-review').onclick();get('group-review').open=false;
  get('group-review').open=true;get('group-review').ontoggle();get('group-device-input').value='HGX[390-443]';get('group-select-names').onclick();
  const rangeStats=descendants(get('architecture')).find(e=>e.className==='architecture-tier-ports architecture-host-stats');
  assert.equal(rangeStats.attrs['data-hosts'],54);assert.match(text(rangeStats),/Selected group/);assert.match(text(hostToggle()),/Expand hosts \(54\)/);

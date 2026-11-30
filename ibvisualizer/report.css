@@ -112,3 +112,5 @@ header{padding:14px 4%}header h1{font-size:26px;margin:3px 0}header p{margin:5px
 .group-device-options input{flex-shrink:0}.group-issue-relation{color:#426d88;font-weight:600}
 
 .neighbor-columns.host-neighbors{grid-template-columns:1fr}#host-adapters{overflow:auto;margin:12px 0 18px}#host-adapters th{white-space:nowrap}
+
+.architecture-connection-ok{display:block;font-size:10px;color:#346b60;margin-top:4px;line-height:1.3}.architecture-device-context{display:block;font-size:10px;color:#506b7c;margin-top:4px;line-height:1.3}

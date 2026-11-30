@@ -204,7 +204,7 @@ When a unit is selected, Hosts shows connected adapters and compares scoped and 
 
 Open **Choose a device group to review** and use **Find or select devices** for both searching and entering multiple names, GUIDs or Slurm hostlists. Name fragments filter candidates as you type. **Select matches** immediately reviews the matching devices and updates the overview and issues. Checking or unchecking a device also takes effect immediately. Multiple names and hostlists require exact matches; unmatched or ambiguous names leave the existing selection intact and display a message.
 
-The diagram and issues cover selected devices and their upstream switches, excluding other host branches. Findings distinguish direct issues from shared upstream risks; shared risks do not establish faults on selected hosts. Diagram port counts cover group connections, while capacity assessments retain whole-switch evidence. Unit scope still applies; unknown roles may limit upstream tracing. This checks snapshot wiring, not live traffic or reachability. **Clear group filter** restores the all-device view.
+For host-only selection, the diagram and issues cover selected hosts and their upstream switches, excluding other host branches. Explicit switch selection shows both upper and lower neighbors. Findings distinguish direct issues from shared upstream risks; shared risks do not establish faults on selected hosts. Diagram port counts cover group connections, while capacity assessments retain whole-switch evidence. Unit scope still applies; unknown roles may limit upstream tracing. This checks snapshot wiring, not live traffic or reachability. **Clear group filter** restores the all-device view.
 
 ### Host adapters and unit records
 
@@ -215,3 +215,7 @@ Device-group input accepts Slurm-style numeric lists, ranges and leading zeros: 
 After a device list matches, the picker clears the previous search and shows selected devices only for review, removal and pagination. Switch **List view → All devices** to add candidates. There is no second apply step: matching and checkbox changes immediately update the diagram and issues.
 
 In a group view, **Selected-host connections** include only links from selected hosts to their Leaves, excluding other hosts on the same Leaf. **Shared upstream links** identify relevant Leaf–Spine and Spine–Core connections. These are not per-host traffic paths. Diagram port counts cover the group; capacity risks retain whole-switch evidence.
+
+Explicit switch selection includes both upper and lower neighbors and centers a single selected switch. Continue from Core/Spine through Leaves to hosts and return with Back. Host-only selections remain limited to the selected hosts and their upstream network, excluding other hosts on the same Leaf.
+
+Focused neighbor cards are colored by their connections to the center, rather than by unrelated whole-device capacity or wiring issues. If those connections have no review item, separate neutral notes retain other device-wide risks. Opening the neighbor shows its device-wide severity on the center card; the overview also retains device-wide coloring. Non-Active or unverified links, conflicts, possible gaps and wiring-plan differences still flag the relevant pair.

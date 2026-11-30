@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from fixture import fabric
-from ibvisualizer.checks import consistency, operational
+from ibvisualizer.checks import compare, consistency, intent, operational
 from ibvisualizer.parser import parse
 from ibvisualizer.render import render
 from ibvisualizer.topology import infer
@@ -62,6 +62,15 @@ class JavascriptTests(unittest.TestCase):
                                         capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_connection_coloring_still_flags_real_wiring_plan_differences(self):
+        snapshot = parse(fabric(swapped=True))
+        snapshot['checks'] = consistency(snapshot) + compare(snapshot, intent(parse(fabric())))
+        snapshot['checks'] += infer(snapshot)['findings']
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'plan.html'; path.write_text(render(snapshot))
+            result = subprocess.run(['node', str(Path(__file__).with_name('report_harness.js')), str(path), 'connection-plan'], capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_same_layer_connection_is_not_hidden_by_focused_hierarchy(self):
         text, _ = two_tier(extra=[('l0', 31, 'l1', 31)])
         snapshot = parse(text); snapshot['checks'] = consistency(snapshot) + operational(snapshot)
@@ -108,7 +117,7 @@ class JavascriptTests(unittest.TestCase):
         snapshot['checks'] += infer(snapshot)['findings']
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'layers.html'; path.write_text(render(snapshot))
-            for mode in ('layers', 'navigation', 'group'):
+            for mode in ('layers', 'navigation', 'group', 'switch-group'):
                 if mode == 'group':
                     for link in snapshot['links']:
                         if any(endpoint['node'] in (ids['host-0 HCA-1'], ids['host-7 HCA-1']) for endpoint in (link['a'], link['b'])):

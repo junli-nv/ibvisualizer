@@ -52,3 +52,7 @@ inference remain distinct. Topology shortest paths are not asserted as forwardin
 - Unified device search and bulk entry in one input with live name search, validated multi-name/Slurm lists, selected-device preview and explicit application.
 
 - Removed the two-step selection that left the overview global after matching. Matches and checkbox changes apply immediately; selected-host links and shared uplinks are labeled. Same-Leaf unselected host links stay out of the diagram while whole-switch capacity evidence is retained.
+
+- Fixed upward-only group expansion hiding Spine downlinks. Explicit switch groups include both directions and expose current neighbors during drill-down, while host-only filtering remains independent.
+
+- Separated connection-level neighbor coloring from device-wide risks. Healthy Spine–Leaf links do not inherit Leaf capacity severity; other device risks remain visible as notes. Validated retained warnings for gaps, non-Active links, same-layer outliers and declared-plan differences.

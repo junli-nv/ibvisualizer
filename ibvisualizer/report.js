@@ -296,14 +296,15 @@ function issueSummary(items){
  const counts=new Map();for(const f of items){const label=issueLabel(f);counts.set(label,(counts.get(label)||0)+1);}
  return [...counts].map(([label,count])=>count+" "+label).join("; ");
 }
-function reviewReason(g){
+function reviewReason(g){return reviewReasonFor(issuesFor(g));}
+function reviewReasonFor(source){
  const counts=new Map();
  const short={"not-active":"not Active","unobserved-peer-pattern":"possible gaps","parallel-link-deficit":"parallel-link warnings",
   "suspected":"host mappings to review","host-neighborhood-outlier":"host mappings to review","downlink-port-excess":"port-count warnings",
   "no-active-uplink":"units without Active up links","module-port-pattern-outlier":"port mappings to review",
   "layer-link-outlier":"unusual layer connections","host-on-upper-tier":"unusual host connections","ambiguous-host":"identity questions"};
  short['potential-oversubscription']='unit capacity bottleneck risks';
- const items=issuesFor(g).sort((a,b)=>Number(b.risk_level==='high')-Number(a.risk_level==='high'));
+ const items=[...source].sort((a,b)=>Number(b.risk_level==='high')-Number(a.risk_level==='high'));
  for(const f of items){
   const label=f.category==="expected"?"plan differences":f.category==="baseline"?"baseline changes":short[f.status]||"evidence warnings";
   counts.set(label,(counts.get(label)||0)+1);
@@ -323,7 +324,7 @@ function showFindings(start=0){
  const focus=groups.get(selected);
  const scoped=findings.filter(f=>findingInScope(f)&&groupFindingRelation(f)&&(!focus||findingTouchesGroup(f,focus)));
  const filtered=scoped.filter(f=>!$("finding-filter").value||f.category===$("finding-filter").value);
- const scopeLabel=reviewNodes.size?"selected group and upstream switches":currentPlane()?"all devices in "+(topology.components.find(c=>c.id===currentPlane())?.unit||currentPlane()):"whole fabric";
+ const scopeLabel=reviewNodes.size?(switchGroupReview()?"selected switches and connected devices":"selected group and upstream switches"):currentPlane()?"all devices in "+(topology.components.find(c=>c.id===currentPlane())?.unit||currentPlane()):"whole fabric";
  $("issues-title").textContent=focus?"Potential issues · "+focus.label:"Potential issues · "+scopeLabel;
  $("issues-summary").textContent=scoped.length?issueSummary(scoped)+". These are review items, not all confirmed faults.":
   focus?"No reportable issue is associated with this device in the selected scope.":"No reportable issue in the selected scope.";
@@ -338,7 +339,7 @@ function showFindings(start=0){
  for(const entry of entries.slice(start,start+12)){
   const box=el("div",null,$("findings"));box.className="finding "+(entry.items.some(f=>f.severity==="error")?"error":entry.items.some(f=>f.severity==="warning")?"warning":"info")+" issue-group";
   el("strong",entry.label,box);
-  if(reviewNodes.size)el("p",entry.items.some(f=>groupFindingRelation(f)==='direct')?"Directly related to selected devices":"Shared upstream infrastructure · may affect the selected group",box).className="group-issue-relation";
+  if(reviewNodes.size)el("p",entry.items.some(f=>groupFindingRelation(f)==='direct')?"Directly related to selected devices":(switchGroupReview()?"Connected infrastructure · review in context":"Shared upstream infrastructure · may affect the selected group"),box).className="group-issue-relation";
   el("p",issueSummary(entry.items),box);
   if(!focus&&entry.g){const inspect=el("button","Explore this device",box);inspect.onclick=()=>selectArchitectureSwitch(entry.g);}
   const explanation=el("details",null,box);el("summary","Why this needs review",explanation);
@@ -424,7 +425,7 @@ function drawArchitecture(){
  const root=$("architecture");root.replaceChildren();
  drawNavigation();
  if(selected&&groups.has(selected)){root.className="focused";drawFocusedArchitecture(groups.get(selected));return;}
- root.className="";$("architecture-title").textContent=reviewNodes.size?"Selected group · upstream architecture":"Fabric architecture";
+ root.className="";$("architecture-title").textContent=reviewNodes.size?(switchGroupReview()?"Selected switches · connected architecture":"Selected group · upstream architecture"):"Fabric architecture";
  const switches=[...groups.values()].filter(g=>g.kind==="Switch"&&groupInPlane(g)&&groupInReview(g));
  const byLayer=new Map();
  for(const g of switches){const layer=groupLayer(g);if(!byLayer.has(layer))byLayer.set(layer,[]);byLayer.get(layer).push(g);}
@@ -467,9 +468,9 @@ function drawArchitecture(){
   const row=el("div",null,root);row.className="architecture-connector";
   el("span","↓",row).className="architecture-arrow";
   const count=edgeCounts.get(upper+":"+lower)||0;
-  const kind=lower===-1?'selected-host':'shared-upstream';
+  const kind=lower===-1?(switchGroupReview()?'switch-host':'selected-host'):'shared-upstream';
   if(reviewNodes.size){row.setAttribute("data-link-scope",kind);row.setAttribute("data-count",count);}
-  el("span",(count?count.toLocaleString()+" observed connections":"No connection observed")+(reviewNodes.size?(kind==='selected-host'?" · Selected-host connections":" · Shared upstream links"):""),row);
+  el("span",(count?count.toLocaleString()+" observed connections":"No connection observed")+(reviewNodes.size?(lower===-1?(switchGroupReview()?" · Connected-host connections":" · Selected-host connections"):" · Shared upstream links"):""),row);
  };
  const allHosts=[...groups.values()].filter(g=>g.kind!=="Switch"&&!g.nodes.every(n=>n.internal));
  const hosts=allHosts.filter(g=>groupInPlane(g)&&groupInReview(g));
@@ -559,6 +560,30 @@ function focusNeighbors(g){
  }
  return result;
 }
+function connectionReview(focus,item){
+ const peer=item.g,ids=new Set([focus.id,peer.id]);
+ const pair=(a,b)=>ids.has(membership.get(a.node))&&ids.has(membership.get(b.node))&&membership.get(a.node)!==membership.get(b.node);
+ const matches=f=>{
+  if(f.topology_evidence?.active_uplink_ports!==undefined||f.category==='identity')return false;
+  if(f.expected&&pair(f.expected.a,f.expected.b))return true;
+  if(f.observed?.some(l=>linkInPlane(l)&&pair(l.a,l.b)))return true;
+  const involved=new Set((f.nodes||[]).map(n=>membership.get(n)));
+  if(involved.size===2&&[...ids].every(id=>involved.has(id)))return true;
+  if(f.host){
+   const host='host:'+f.host.toLowerCase();
+   if(ids.has(host)&&hostMappingDifferences(f).some(a=>ids.has(membership.get(a.switch))||ids.has(membership.get(a.reference))))return true;
+  }
+  if(f.node&&f.port!==undefined)return item.links.some(l=>[l.a,l.b].some(e=>e.node===f.node&&e.port===f.port));
+  return false;
+ };
+ const items=findings.filter(f=>findingInScope(f)&&groupFindingRelation(f)&&matches(f));
+ const bad=item.links.filter(l=>!l.active||!l.reciprocal||l.conflict).length;
+ const other=items.filter(f=>f.category!=='observation'&&!['unobserved-peer-pattern','parallel-link-deficit'].includes(f.status));
+ const parts=[bad?bad+' not Active / unverified':'',item.missing?item.missing+' possible gaps':'',reviewReasonFor(other)].filter(Boolean);
+ const high=items.some(f=>f.severity==='error'||f.risk_level==='high')||item.links.some(l=>l.conflict);
+ const reason=parts.join(' · ')||(!item.links.length?'Connection state unknown':'');
+ return {items,reason,high,status:reason?'review':'observed-active'};
+}
 function drawFocusedArchitecture(g){
  const root=$("architecture"),near=focusNeighbors(g),layer=groupLayer(g);
  const type=n=>n===2?"Core":n===1?"Spine":n===0?"Leaf":n===-1?"Hosts":n===-4?"End of path":n===-3?"Aggregation nodes":n===-2?"Unresolved switches":"Upper tier "+n;
@@ -570,7 +595,8 @@ function drawFocusedArchitecture(g){
  const card=(item,cards,center=false)=>{
   const peer=item.g,c=switchPortCounts(peer),r=c.review;
   const button=el("button",null,cards);
-  const reason=reviewReason(peer)||(item.missing?item.missing+" possible gaps":""),high=highCapacityRisk(peer);
+  const connection=center?null:connectionReview(g,item);
+  const reason=center?reviewReason(peer):connection.reason,high=center?highCapacityRisk(peer):connection.high;
   button.className="architecture-device"+(reason?" review":"")+
    (high?" high-risk":"")+
    (center?" selected":"")+(!center&&!item.links.length?" inferred-peer":"");
@@ -578,6 +604,8 @@ function drawFocusedArchitecture(g){
   if(peer.kind==="Switch"){button.setAttribute("data-up",groupLayer(peer)===-2?"unknown":c.up);button.setAttribute("data-down",groupLayer(peer)===-2?"unknown":c.down);}
   else button.setAttribute("data-adapters",hostConnections(peer).adapters.length);
   button.setAttribute("data-basis",center?"focus":item.links.length?"observed":"inferred");
+  button.setAttribute("data-review-scope",center?"device":"connection");
+  if(connection)button.setAttribute("data-connection-status",connection.status);
   button.setAttribute("aria-label",type(groupLayer(peer))+" "+peer.label);
   button.title=peer.label+"\n"+groupNodes(peer).map(n=>n.id).join("\n")+(center?"\nSelected device":"\nClick to explore this device's own connections");
   el("span",briefName(peer),button).className="architecture-name";
@@ -586,7 +614,16 @@ function drawFocusedArchitecture(g){
    const ports=new Set(item.links.map(l=>endpointKey(membership.get(l.a.node)===peer.id?l.a:l.b))).size;
    el("span",(peer.kind!=="Switch"?new Set(item.links.map(l=>membership.get(l.a.node)===peer.id?l.a.node:l.b.node)).size+" adapters to selected":ports+" reported connections to selected")+(item.missing?" · "+item.missing+" possible gaps":""),button).className="architecture-focus-ports";
   }
-  if(reason){el("span",reason,button).className="architecture-review-reason";button.title+=(high?"\nHigh-priority potential capacity bottleneck: ":"\nReview suggested, not confirmed fault: ")+reason;}
+  if(reason){el("span",reason,button).className="architecture-review-reason";button.title+=(center?(high?"\nHigh-priority device risk: ":"\nDevice review: "):(high?"\nHigh-priority connection review: ":"\nConnection review: "))+reason;}
+  if(connection){
+   if(!reason)el("span","Connections here: Active, both ends observed",button).className="architecture-connection-ok";
+   const elsewhere=issuesFor(peer).filter(f=>!connection.items.includes(f));
+   if(elsewhere.length){
+    const deviceHigh=elsewhere.some(f=>f.risk_level==='high');
+    el("span",deviceHigh?"Device-wide capacity risk · open device":"Other device issues · open device",button).className="architecture-device-context";
+    button.setAttribute("data-other-device-issues",elsewhere.length);
+   }
+  }
   button.onclick=()=>selectArchitectureSwitch(peer);
  };
  const tier=(position,title,items,role)=>{
@@ -606,7 +643,7 @@ function drawFocusedArchitecture(g){
   const count=new Set(items.flatMap(item=>item.links.map(link=>link.id))).size;
   const missing=items.reduce((n,item)=>n+item.missing,0);
   const hostLinks=items.some(item=>item.links.some(l=>[l.a,l.b].some(e=>N.get(e.node)?.kind==='CA'&&!N.get(e.node)?.internal)));
-  const label=reviewNodes.size?(hostLinks?' · Selected-host connections':' · Shared upstream links'):'';
+  const label=reviewNodes.size?(hostLinks?(switchGroupReview()?' · Connected-host connections':' · Selected-host connections'):' · Shared upstream links'):'';
   el("span",count+" observed connections"+label+(missing?" · "+missing+" possible gaps":""),row);
  };
  const up=[...near.up.values()],down=[...near.down.values()],other=[...near.other.values()];
@@ -616,7 +653,7 @@ function drawFocusedArchitecture(g){
  if(other.length)tier("other","Other / same-layer connections",other,-2);
  sizeArchitecture(root);
  $("architecture-summary").textContent="Centered on "+g.label+" · "+(currentPlane()?(topology.components.find(c=>c.id===currentPlane())?.unit||currentPlane()):"all units / components")+
-  ". Switch cards show up / down ports; host cards show adapters. Connection counts refer to reported records. Click a neighbor to continue, or use Back.";
+  ". Neighbor colors describe connections to this device; other device-wide risks are listed separately. The center card shows device-wide issues. Counts refer to the current scope. Click a neighbor to continue, or use Back.";
 }
 function drawSelectedNeighbors(upStart=0,downStart=0){
  const panel=$("switch-selection"),g=groups.get(selected);
@@ -643,7 +680,7 @@ function drawSelectedNeighbors(upStart=0,downStart=0){
    (a.missing+a.links.filter(l=>!l.active||!l.reciprocal||l.conflict).length)||compare(groups.get(a.id).label,groups.get(b.id).label));
   const container=el("div",null,columns);container.className="neighbor-column";
   const observed=items.filter(item=>item.links.length).length,suggested=items.length-observed;
-  el("h3",(isHost?"Connected Leaf / switches":reviewNodes.size?(up?"↑ Shared upstream connections":groupLayer(g)===0?"↓ Selected-host connections":"↓ Shared downstream connections"):up?"↑ Up connections":"↓ Down connections")+" · "+observed+" observed devices"+(suggested?" · "+suggested+" suggested peers":""),container);
+  el("h3",(isHost?"Connected Leaf / switches":reviewNodes.size?(up?"↑ Shared upstream connections":groupLayer(g)===0?(switchGroupReview()?"↓ Connected-host connections":"↓ Selected-host connections"):"↓ Shared downstream connections"):up?"↑ Up connections":"↓ Down connections")+" · "+observed+" observed devices"+(suggested?" · "+suggested+" suggested peers":""),container);
   if(!items.length){el("p","No connection classified in this direction in this scan.",container);return;}
   pager(container,items.length,start,12,offset=>drawSelectedNeighbors(up?offset:upStart,up?downStart:offset));
   const cards=el("div",null,container);cards.className="neighbor-cards";
