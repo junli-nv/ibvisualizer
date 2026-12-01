@@ -23,6 +23,7 @@ These rules record agreed product behavior. Check UI, CLI/help, examples and bot
 ## Identity, counts and assessment
 
 - Preserve GUID/adapter/port identities; LEAF/SPINE name tokens do not determine roles. Chassis grouping and U components are inferred; explicit roles take precedence.
+- Sparse far-side access inference requires a distant cohort of at least three exact switch-neighbor twins, ordinary CA evidence and strictly broader switch neighborhoods upstream. Keep original distance alternatives and manual-role precedence; generic CX7 descriptions do not establish host identity. Hostless or unreliable-CA evidence alone must not fold higher tiers.
 - Adapter counts are dynamic, never fixed at eight or four. Distinguish adapters, physical IB ports, cables and per-unit port records. Keep missing mappings unknown instead of labeling record totals as physical uplinks.
 - Diagram port counts describe displayed scope, not the entire switch. Shared-switch capacity uses complete port evidence for the selected units, not just selected-host demand.
 - Scope components/units are not verified fabric/rail identities. Never merge independent scans automatically. The same hosts can appear in multiple units with different record counts.

@@ -44,6 +44,49 @@ def _structural_peers(adj):
     return similar
 
 
+def _access_distances(adj, seeds):
+    layers = {node: 0 for node in seeds}
+    anchors = {node: node for node in seeds}
+    parents = {}
+    queue = deque(sorted(seeds))
+    while queue:
+        node = queue.popleft()
+        for peer in sorted(adj[node]):
+            if peer not in layers:
+                layers[peer] = layers[node] + 1
+                anchors[peer] = anchors[node]
+                parents[peer] = node
+                queue.append(peer)
+    return layers, anchors, parents
+
+
+def _distant_access_groups(adj, host_peers, layers, specified):
+    """Recover sparse far-side access cohorts, without folding every long path.
+
+    Exact switch-neighbor twins at a narrower boundary, with ordinary CA
+    evidence, can be a second access side. A hostless tier alone is ambiguous.
+    Keep the original distance as an alternative rather than approving intent.
+    """
+    groups = defaultdict(list)
+    for node, neighbors in adj.items():
+        if len(neighbors) >= 2:
+            groups[tuple(sorted(neighbors))].append(node)
+    for neighbors, members in sorted(groups.items()):
+        distances = {layers.get(node) for node in members}
+        if len(members) < 3 or len(distances) != 1:
+            continue
+        distance = next(iter(distances))
+        if distance is None or distance < 3:
+            continue
+        if any(specified.get(node, 'leaf') != 'leaf' for node in members):
+            continue
+        if not any(host_peers[node] for node in members):
+            continue
+        if not all(len(adj[peer]) > len(neighbors) for peer in neighbors):
+            continue
+        yield sorted(members), distance
+
+
 def _host_neighborhoods(snapshot, nodes):
     """Find local slot-pattern majorities even if an outlier changes switch sets."""
     hosts = defaultdict(dict)
@@ -161,26 +204,24 @@ def infer(snapshot, roles=None):
         elif host_peers[node]:
             seeds.add(node)
             bases[node] = 'Direct host attachment; no structural-peer reference'
-    layers = {node: 0 for node in seeds}
-    anchors = {node: node for node in seeds}
-    parents = {}
-    queue = deque(sorted(seeds))
-    while queue:
-        node = queue.popleft()
-        for peer in sorted(adj[node]):
-            if peer not in layers:
-                layers[peer] = layers[node] + 1
-                anchors[peer] = anchors[node]
-                parents[peer] = node
-                bases[peer] = 'Distance from inferred access layer through reciprocal external links'
-                queue.append(peer)
+    layers, anchors, parents = _access_distances(adj, seeds)
+    alternatives = {}
+    for members, distance in _distant_access_groups(adj, host_peers, layers, specified):
+        for node in members:
+            seeds.add(node)
+            alternatives[node] = [0, distance]
+            bases[node] = 'Distant terminal switch-peer cohort with ordinary CA attachment; inferred access side'
+            support[node] = dict(votes=sum(bool(host_peers[peer]) for peer in members),
+                                 total=len(members), peers=members)
+    layers, anchors, parents = _access_distances(adj, seeds)
+    for node in parents:
+        bases[node] = 'Distance from inferred access layer through reciprocal external links'
     layers.update(manual_layers)
     for node in specified:
         bases[node] = 'Manually specified ' + specified[node] + ' role'
         anchors[node] = node
         parents.pop(node, None)
     # A single shortcut must not lower an otherwise consistent tier.
-    alternatives = {}
     for _ in range(3):
         updates = {}
         for node, peers in similar.items():

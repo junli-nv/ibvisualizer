@@ -40,7 +40,112 @@ def two_tier(extra=(), removed=()):
     return network(names, edges)
 
 
+def sparse_two_sided(cx7=True):
+    # Names deliberately carry no role hints; only one far-side Leaf has a CA.
+    names = {'c%d' % i: ('Switch', 'middle-%d' % i) for i in range(4)}
+    edges = []
+    for side in ('a', 'b'):
+        for i in range(4):
+            names[side + 'l%d' % i] = ('Switch', '%s-edge-%d' % (side, i))
+            names[side + 's%d' % i] = ('Switch', '%s-transit-%d' % (side, i))
+            for j in range(4):
+                edges.append((side + 'l%d' % i, j + 1, side + 's%d' % j, i + 1))
+                edges.append((side + 's%d' % i, j + 10, 'c%d' % j,
+                              i + (1 if side == 'a' else 10)))
+        for i in range(4 if side == 'a' else int(cx7)):
+            names[side + 'h%d' % i] = ('CA', 'host-%d rdma_0' % i if side == 'a'
+                                      else 'MT4129 ConnectX7   Mellanox Technologies')
+            edges.append((side + 'l%d' % i, 30, side + 'h%d' % i, 1))
+    return network(names, edges)
+
+
 class TopologyTests(unittest.TestCase):
+    def test_sparse_cx7_side_is_inferred_as_access_without_host_name(self):
+        text, ids = sparse_two_sided()
+        snapshot = parse(text)
+        original_ports = [dict(p) for p in snapshot['ports']]
+        topology = infer(snapshot)
+        records = {n['node']: n for n in topology['switches']}
+        for side in ('a', 'b'):
+            for i in range(4):
+                self.assertEqual(records[ids[side + 'l%d' % i]]['layer'], 0)
+                self.assertEqual(records[ids[side + 's%d' % i]]['layer'], 1)
+        self.assertTrue(all(records[ids['c%d' % i]]['layer'] == 2 for i in range(4)))
+        for i in range(4):
+            leaf = records[ids['bl%d' % i]]
+            self.assertEqual(leaf['layer_alternatives'], [0, 4])
+            self.assertEqual(leaf['role_source'], 'inferred')
+            self.assertEqual(leaf['layer_support']['votes'], 1)
+            self.assertEqual(leaf['layer_support']['total'], 4)
+        self.assertFalse(any(f['status'] in ('host-on-upper-tier', 'layer-link-outlier')
+                             for f in topology['findings']))
+        ca = next(n for n in snapshot['nodes'] if n['id'] == ids['bh0'])
+        self.assertIsNone(ca['host'])
+        self.assertIsNone(ca['adapter'])
+        self.assertEqual(snapshot['ports'], original_ports)
+        capacity = {c['node']: c for c in topology['capacity']}
+        self.assertEqual(capacity[ids['bl0']]['active_downlink_ports'], 1)
+        self.assertEqual(capacity[ids['bl0']]['active_uplink_ports'], 4)
+        self.assertEqual(capacity[ids['bs0']]['active_downlink_ports'], 4)
+        self.assertEqual(capacity[ids['bs0']]['active_uplink_ports'], 4)
+        self.assertEqual(infer(snapshot)['switches'], topology['switches'])
+
+    def test_distant_hostless_or_unreliable_ca_side_is_not_folded(self):
+        for ca in ('absent', 'one-sided', 'conflicting', 'aggregation'):
+            with self.subTest(ca=ca):
+                text, ids = sparse_two_sided(cx7=ca != 'absent')
+                snapshot = parse(text)
+                if ca == 'aggregation':
+                    next(n for n in snapshot['nodes'] if n['id'] == ids['bh0'])['internal'] = True
+                elif ca != 'absent':
+                    link = next(l for l in snapshot['links']
+                                if ids['bh0'] in (l['a']['node'], l['b']['node']))
+                    link['reciprocal'] = ca != 'one-sided'
+                    link['conflict'] = ca == 'conflicting'
+                topology = infer(snapshot)
+                records = {n['node']: n for n in topology['switches']}
+                self.assertTrue(all(records[ids['bl%d' % i]]['layer'] == 4 for i in range(4)))
+
+    def test_distant_access_cohort_does_not_override_manual_upper_role(self):
+        text, ids = sparse_two_sided()
+        topology = infer(parse(text), {ids['bl1']: 'core'})
+        records = {n['node']: n for n in topology['switches']}
+        self.assertEqual(records[ids['bl1']]['layer'], 2)
+        self.assertEqual(records[ids['bl1']]['role_source'], 'specified')
+        self.assertEqual(records[ids['bl0']]['layer'], 4)
+
+    def test_multiunit_two_tier_preserves_scope_layers_and_capacity(self):
+        names, edges = {}, []
+        for i in range(4):
+            names['h%d' % i] = ('CA', 'host-%d rdma_0' % i)
+        for unit in range(1, 5):
+            for i in range(4):
+                for tier in ('l', 's'):
+                    names['%s%d-u%d' % (tier, i, unit)] = (
+                        'Switch', 'MF0;box-%s%d:model/U%d' % (tier, i, unit))
+                edges.append(('l%d-u%d' % (i, unit), 20, 'h%d' % i, unit))
+                for j in range(4):
+                    edges.append(('l%d-u%d' % (i, unit), j + 1,
+                                  's%d-u%d' % (j, unit), i + 1))
+        text, ids = network(names, edges)
+        topology = infer(parse(text))
+        self.assertEqual(len(topology['chassis']), 8)
+        self.assertEqual(len(topology['components']), 4)
+        self.assertEqual({c['unit'] for c in topology['components']}, {'U1', 'U2', 'U3', 'U4'})
+        for component in topology['components']:
+            self.assertEqual(component['layers'], [{'layer': 0, 'count': 4}, {'layer': 1, 'count': 4}])
+            self.assertEqual(component['unresolved'], 0)
+        for switch in topology['switches']:
+            is_leaf = switch['node'] in {ids['l%d-u%d' % (i, u)] for i in range(4) for u in range(1, 5)}
+            self.assertEqual(switch['layer'], 0 if is_leaf else 1)
+            self.assertEqual(switch['layer_alternatives'], [])
+        self.assertEqual(len(topology['capacity']), 16)
+        for capacity in topology['capacity']:
+            self.assertEqual(capacity['active_uplink_ports'], 4)
+            self.assertEqual(capacity['active_downlink_ports'], 1)
+            self.assertEqual(capacity['reported_capacity_ratio'], .25)
+        self.assertEqual(topology['findings'], [])
+
     def test_topology_overrides_misleading_role_names(self):
         text, ids = two_tier(); snapshot = parse(text); topology = infer(snapshot)
         layers = {n['node']: n['layer'] for n in topology['switches']}

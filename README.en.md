@@ -145,6 +145,7 @@ Layers use external adjacency, shared neighbors and host attachments, not LEAF/S
 Intra-chassis structure is separate from external wiring. Reciprocal, conflict-free external connections establish structure, including non-Active states such as Initialize.
 Unknowns and alternatives remain without reliable anchors; hostless Leaves are not asserted to be Core.
 External components suggest possible planes, not independent fabrics.
+A distant boundary cohort of at least three switches with identical switch neighbors may be inferred as another access side when it has ordinary CA attachment and every neighbor has more switch neighbors. Original distance layers remain alternatives. Generic ConnectX-7 CA descriptions count as adapter evidence, without inventing host names or adapter counts; this rule does not fold arbitrary higher tiers.
 
 Possible gaps, parallel-link deficits, same/nonadjacent layers and repeated-module port differences are review clues, without invented missing ports.
 Comparable reciprocal Active adapter mappings require at least two votes and a strict majority.
