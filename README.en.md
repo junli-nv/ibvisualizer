@@ -81,7 +81,7 @@ Selection targets currently grouped devices; disable **Group switch units into p
   Yellow marks other review items, including non-Active/unverified links, possible gaps or inferred mapping differences.
 - Other device-wide risks on a neighbor remain neutral notes, without coloring healthy connections red. Open the neighbor to inspect its device-wide issues.
 - **Potential issues** groups switch-to-switch connection findings by both endpoint names (Leaf ↔ Spine, for example), combining observed state warnings and pattern-based gaps for the same pair. Device-wide risks remain grouped by device. Exploring a device limits the list to its related items; either endpoint can be explored from a connection entry.
-  **Why this needs review** lazily draws wiring or capacity diagrams: solid observations, dashed references/suggestions, unknown ports kept unknown.
+  **Why this needs review** lazily draws wiring or capacity diagrams: solid observations and dashed mapping references. Peer-pattern gaps and parallel-link differences are text comparisons of observed and reference counts; no extra cables or port assignments are drawn.
   **Raw evidence** retains finding fields; click observed wires for source records.
 
 The neighbor list provides per-peer records and directional review actions. **View source port records** opens original port lines on demand.

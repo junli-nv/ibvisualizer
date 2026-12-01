@@ -230,7 +230,7 @@ function issuesFor(g){
 }
 function issueLabel(f){
  const labels={"not-active":"connections seen but not Active","unobserved-peer-pattern":"possible missing connections",
-  "parallel-link-deficit":"connections with fewer parallel links","suspected":"host mappings to review",
+  "parallel-link-deficit":"parallel-link count discrepancies","suspected":"host mappings to review",
   "host-neighborhood-outlier":"host mappings to review","downlink-port-excess":"units with more down ports than up ports",
   "potential-oversubscription":"units with potential capacity bottlenecks",
   "no-active-uplink":"units with no Active up connection","module-port-pattern-outlier":"port mappings to review",
@@ -240,7 +240,8 @@ function issueLabel(f){
 }
 function issueSummary(items){
  const counts=new Map();for(const f of items){const label=issueLabel(f);counts.set(label,(counts.get(label)||0)+1);}
- return [...counts].map(([label,count])=>count+" "+label).join("; ");
+ return [...counts].map(([label,count])=>label==='parallel-link count discrepancies'?
+  count+' parallel-link count '+(count===1?'discrepancy':'discrepancies'):count+" "+label).join("; ");
 }
 function reviewReason(g){return reviewReasonFor(issuesFor(g));}
 function reviewReasonFor(source){
@@ -650,9 +651,11 @@ function showConnectionEvidence(review,direction,all=false){
  else{$("detail").replaceChildren();$("portmap").replaceChildren();}
  if(problems&&!all){const button=el("button","Show all "+links.length+" observed connections",$("detail"));button.onclick=()=>showConnectionEvidence(review,direction,true);}
  if(gaps.length){
-  el("h3","Connections to check — not seen in the scan",$("detail"));
+  el("h3","Peer-pattern comparisons — unconfirmed",$("detail"));
   table(["Other device","What was seen","Why check"],gaps.map(item=>[
-   N.get(item.peer)?.description||item.peer,"No confirmed connection / fewer links",
+   N.get(item.peer)?.description||item.peer,item.finding.status==="parallel-link-deficit"?
+    item.finding.topology_evidence.support[0].observed+' reciprocal links; peer reference '+
+    [...new Set(item.finding.topology_evidence.support.map(s=>s.reference))].join(' / '):'No reciprocal connection observed',
    item.finding.status==="parallel-link-deficit"?"Similar switches have more parallel links":"Similar switches connect here; the port number is unknown"]),$("detail"));
  }
  if(!up&&review.hostMappings.size){

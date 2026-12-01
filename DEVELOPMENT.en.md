@@ -29,6 +29,7 @@ These rules record agreed product behavior. Check UI, CLI/help, examples and bot
 - Scope components/units are not verified fabric/rail identities. Never merge independent scans automatically. The same hosts can appear in multiple units with different record counts.
 - Overview/center colors assess devices; neighbor colors assess connections to the center. Unrelated whole-device capacity or other-link problems must not color healthy current connections red; retain separate device notes.
 - Potential issues groups switch-to-switch state, peer-gap, parallel-link and layer-link findings by both endpoint devices, including in focused views. Keep each finding once, retain unit evidence, and keep whole-device risks separate. Connection entries allow exploring either endpoint.
+- Peer-pattern gaps and parallel-link deficits are count/peer comparisons in text, never extra wires or port slots in observed-wiring diagrams. Draw each observed cable with its actual local and remote ports; counts of findings are not counts of missing cables.
 - Active and reciprocal observations do not establish end-to-end reachability, traffic paths, correct intent or performance. Missing-peer references and peer/module patterns remain review clues.
 - Distinguish known roles, inference and state observations, without presenting observations as confirmed design. Down is not a fault by itself, unobserved is not absent, missing ports are not invented, and count/reported-capacity ratios are not measured throughput or congestion.
 

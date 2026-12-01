@@ -15,6 +15,23 @@ from test_topology import network, two_tier
 
 @unittest.skipUnless(shutil.which('node'), 'optional Node DOM harness')
 class JavascriptTests(unittest.TestCase):
+    def test_peer_count_differences_do_not_draw_invented_cables(self):
+        extra = [('l%d' % i, 100 + p * 4 + j, 's%d' % j, 100 + p * 4 + i)
+                 for i in range(4) for j in range(4) for p in range(15)
+                 if (i, j, p) != (0, 0, 0)]
+        text, ids = two_tier(extra=extra)
+        for mode in ('parallel', 'peer-gap'):
+            snapshot = parse(text)
+            if mode == 'peer-gap':
+                snapshot['links'] = [l for l in snapshot['links']
+                                     if {l['a']['node'], l['b']['node']} != {ids['l0'], ids['s0']}]
+            snapshot['checks'] = consistency(snapshot) + operational(snapshot) + infer(snapshot)['findings']
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / 'parallel.html'; path.write_text(render(snapshot))
+                result = subprocess.run(['node', str(Path(__file__).with_name('report_harness.js')),
+                                         str(path), mode], capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_multiunit_connection_issues_show_both_switches_once(self):
         names, edges = {}, []
         for host in range(4):

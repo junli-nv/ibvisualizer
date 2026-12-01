@@ -336,7 +336,7 @@ function reviewModels(items,owner){
   return (nodeLayer(a.node)??99)<=(nodeLayer(b.node)??99)?[a,b]:[b,a];
  };
  const rowFor=(m,local,key=endpointKey(local))=>{
-  if(!m.rows.has(key))m.rows.set(key,{local,actual:[],reference:null,gap:null});return m.rows.get(key);
+  if(!m.rows.has(key))m.rows.set(key,{local,actual:[],reference:null});return m.rows.get(key);
  };
  const addActual=(row,remote,link)=>{if(!row.actual.some(a=>a.link.id===link.id))row.actual.push({end:remote,link});};
  for(const f of items){
@@ -361,10 +361,15 @@ function reviewModels(items,owner){
   if(['unobserved-peer-pattern','parallel-link-deficit'].includes(f.status)){
    const [a,b]=orient({node:f.nodes[0],port:null},{node:f.nodes[1],port:null});
    const unit=reviewUnit([a.node,b.node]);
-   const m=model('wiring','gap:'+unit,unit+" · Possible missing connections",'Dashed links are peer-pattern suggestions; missing port numbers are unknown');
-   const row=rowFor(m,a,a.node+':gap:'+b.node);row.gap=b;
-   row.gapCount=f.status==='parallel-link-deficit'?Math.max(...f.topology_evidence.support.map(s=>s.reference-s.observed)):1;
-   if(f.status==='parallel-link-deficit')for(const link of D.links.filter(l=>[l.a.node,l.b.node].includes(a.node)&&[l.a.node,l.b.node].includes(b.node)))addActual(row,link.a.node===a.node?link.b:link.a,link);
+   const m=model('wiring','gap:'+unit,unit+" · Peer-pattern review",'Counts compare reciprocal, conflict-free links with structural peers. Differences do not identify missing cables or ports.');
+   m.comparisons=m.comparisons||[];
+   const links=D.links.filter(l=>l.a.node===a.node&&l.b.node===b.node||l.a.node===b.node&&l.b.node===a.node);
+   m.comparisons.push({a:a.node,b:b.node,observed:links.filter(l=>l.reciprocal&&!l.conflict).length,
+    references:f.status==='parallel-link-deficit'?[...new Set(f.topology_evidence.support.map(s=>s.reference))].sort((a,b)=>a-b):null});
+   for(const link of links){
+    const [local,remote]=link.a.node===a.node?[link.a,link.b]:[link.b,link.a];
+    addActual(rowFor(m,local),remote,link);
+   }
    continue;
   }
   if(f.observed?.length){
@@ -395,7 +400,7 @@ function reviewModels(items,owner){
  }
  return [...models.values()].map(m=>({...m,rows:[...m.rows.values()].sort((a,b)=>
   compare(N.get(a.local.node)?.adapter||reviewNodeLabel(a.local.node),N.get(b.local.node)?.adapter||reviewNodeLabel(b.local.node))||
-  (a.local.port??Infinity)-(b.local.port??Infinity)||compare(a.gap?.node||'',b.gap?.node||''))}));
+  (a.local.port??Infinity)-(b.local.port??Infinity))}));
 }
 function reviewSvg(parent,width,height,label){
  const s=shape('svg',{xmlns:ns,viewBox:`0 0 ${width} ${height}`,role:'img','aria-label':label},undefined,parent);s.setAttribute('class','review-svg');return s;
@@ -409,10 +414,10 @@ function reviewBox(parent,x,y,w,h,fill='#fff',stroke='#bbcfda'){
 function reviewTitle(parent,value){shape('title',{},value,parent);}
 function reviewWiring(parent,m,rows){
  const reference=rows.some(r=>r.reference),panels=reference?2:1,panelWidth=reference?570:1100;
- const targetIds=[...new Set(rows.flatMap(r=>[...r.actual.map(a=>a.end.node),r.reference?.node,r.gap?.node]).filter(Boolean))].sort((a,b)=>compare(reviewNodeLabel(a),reviewNodeLabel(b))||compare(a,b));
+ const targetIds=[...new Set(rows.flatMap(r=>[...r.actual.map(a=>a.end.node),r.reference?.node]).filter(Boolean))].sort((a,b)=>compare(reviewNodeLabel(a),reviewNodeLabel(b))||compare(a,b));
  const slots=new Map();
  for(const id of targetIds){
-  const observed=rows.reduce((n,r)=>n+r.actual.filter(a=>a.end.node===id).length+(r.gap?.node===id?1:0),0);
+  const observed=rows.reduce((n,r)=>n+r.actual.filter(a=>a.end.node===id).length,0);
   const refs=rows.filter(r=>r.reference?.node===id).length;slots.set(id,Math.max(1,observed,refs));
  }
  const height=Math.max(235,105+rows.length*66,80+targetIds.reduce((n,id)=>n+40+slots.get(id)*45+14,0));
@@ -426,7 +431,7 @@ function reviewWiring(parent,m,rows){
   const targets=[];
   for(const row of rows){
    if(ref){if(row.reference)targets.push({row,end:row.reference,kind:'reference'});}
-   else{for(const actual of row.actual)targets.push({row,end:actual.end,link:actual.link,kind:'observed'});if(row.gap)targets.push({row,end:row.gap,kind:'gap'});}
+   else{for(const actual of row.actual)targets.push({row,end:actual.end,link:actual.link,kind:'observed'});}
   }
   const ty=new Map();
   for(const id of targetIds){
@@ -436,9 +441,9 @@ function reviewWiring(parent,m,rows){
   for(const target of targets){
    const sy=89+rows.indexOf(target.row)*66,ey=ty.get(target);
    const difference=!ref&&target.row.reference&&(target.row.reference.node!==target.end.node||target.row.reference.port!==null&&target.row.reference.port!==target.end.port);
-   const color=ref?'#3b76bb':target.kind==='gap'?'#b87e25':difference?'#bd5146':target.link&&(!target.link.active||!target.link.reciprocal||target.link.conflict)?'#c08b29':'#3c8c79';
-   const line=shape('path',{d:`M${lx+lw},${sy} C${lx+lw+55},${sy} ${rx-55},${ey} ${rx},${ey}`,fill:'none',stroke:color,'stroke-width':2.5,'stroke-dasharray':ref||target.kind==='gap'?'7 5':'none',class:'review-wire','data-kind':target.kind},undefined,svg);
-   reviewTitle(line,`${reviewNodeLabel(target.row.local.node)} / port ${target.row.local.port??'?'} → ${reviewNodeLabel(target.end.node)} / port ${target.end.port??'?'} · ${ref?'reference only':target.kind==='gap'?'not observed':'observed'}`);
+   const color=ref?'#3b76bb':difference?'#bd5146':target.link&&(!target.link.active||!target.link.reciprocal||target.link.conflict)?'#c08b29':'#3c8c79';
+   const line=shape('path',{d:`M${lx+lw},${sy} C${lx+lw+55},${sy} ${rx-55},${ey} ${rx},${ey}`,fill:'none',stroke:color,'stroke-width':2.5,'stroke-dasharray':ref?'7 5':'none',class:'review-wire','data-kind':target.kind},undefined,svg);
+   reviewTitle(line,`${reviewNodeLabel(target.row.local.node)} / port ${target.row.local.port??'?'} → ${reviewNodeLabel(target.end.node)} / port ${target.end.port??'?'} · ${ref?'reference only':'observed'}`);
    if(target.link){const open=()=>{$('detail-title').textContent='Observed endpoint records';showLinks([target.link]);};line.onclick=open;line.setAttribute('role','button');line.setAttribute('tabindex',0);line.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}};}
   }
   for(let i=0;i<rows.length;i++){
@@ -457,7 +462,6 @@ function reviewWiring(parent,m,rows){
    for(const target of group){
     const ey=ty.get(target);
     reviewText(svg,rx+9,ey+4,'Port '+(target.end.port??'unknown'),'review-port');
-    if(target.kind==='gap')reviewText(svg,rx+9,ey+20,(target.row.gapCount||1)+' suggested, not observed','review-small');
    }
   }
   if(!targets.length)reviewText(svg,rx,100,ref?'No reference supplied':'Peer not verified','review-small');
@@ -481,12 +485,15 @@ function drawReviewDiagrams(parent,items,owner){
  const controls=el('div',null,parent);controls.className='review-diagram-controls';
  const select=el('select',null,controls);select.setAttribute('aria-label','Review diagram / unit');
  models.forEach((m,i)=>{const o=el('option',m.title,select);o.value=String(i);});select.value='0';
- const legend=el('p','Solid = observed. Dashed = reference or suggested connection; missing port numbers stay unknown.',parent);legend.className='note';
+ const legend=el('p','Solid = observed. Dashed = mapping reference only. Peer-pattern count differences are text only; missing cables and ports are not drawn.',parent);legend.className='note';
  const body=el('div',null,parent);body.className='review-diagram-body';
  const draw=(index,start=0)=>{
   body.replaceChildren();const m=models[index];if(!m)return;
   el('p',m.basis,body).className='review-basis';
   if(m.kind==='wiring'){
+   if(m.comparisons?.length)table(['Device pair','Observed reciprocal links','Peer reference','Interpretation'],m.comparisons.map(c=>[
+    reviewNodeLabel(c.a)+' ↔ '+reviewNodeLabel(c.b),c.observed,c.references?c.references.join(' / '):'Peer connection pattern',
+    'Inferred comparison only; missing cable count and port mapping are unconfirmed']),body);
    pager(body,m.rows.length,start,8,offset=>draw(index,offset));
    const holder=el('div',null,body);holder.className='review-diagram-canvas';reviewWiring(holder,m,m.rows.slice(start,start+8));
   }else if(m.kind==='capacity')reviewCapacity(body,m);
@@ -732,7 +739,7 @@ function issuesFor(g){
 }
 function issueLabel(f){
  const labels={"not-active":"connections seen but not Active","unobserved-peer-pattern":"possible missing connections",
-  "parallel-link-deficit":"connections with fewer parallel links","suspected":"host mappings to review",
+  "parallel-link-deficit":"parallel-link count discrepancies","suspected":"host mappings to review",
   "host-neighborhood-outlier":"host mappings to review","downlink-port-excess":"units with more down ports than up ports",
   "potential-oversubscription":"units with potential capacity bottlenecks",
   "no-active-uplink":"units with no Active up connection","module-port-pattern-outlier":"port mappings to review",
@@ -742,7 +749,8 @@ function issueLabel(f){
 }
 function issueSummary(items){
  const counts=new Map();for(const f of items){const label=issueLabel(f);counts.set(label,(counts.get(label)||0)+1);}
- return [...counts].map(([label,count])=>count+" "+label).join("; ");
+ return [...counts].map(([label,count])=>label==='parallel-link count discrepancies'?
+  count+' parallel-link count '+(count===1?'discrepancy':'discrepancies'):count+" "+label).join("; ");
 }
 function reviewReason(g){return reviewReasonFor(issuesFor(g));}
 function reviewReasonFor(source){
@@ -1152,9 +1160,11 @@ function showConnectionEvidence(review,direction,all=false){
  else{$("detail").replaceChildren();$("portmap").replaceChildren();}
  if(problems&&!all){const button=el("button","Show all "+links.length+" observed connections",$("detail"));button.onclick=()=>showConnectionEvidence(review,direction,true);}
  if(gaps.length){
-  el("h3","Connections to check — not seen in the scan",$("detail"));
+  el("h3","Peer-pattern comparisons — unconfirmed",$("detail"));
   table(["Other device","What was seen","Why check"],gaps.map(item=>[
-   N.get(item.peer)?.description||item.peer,"No confirmed connection / fewer links",
+   N.get(item.peer)?.description||item.peer,item.finding.status==="parallel-link-deficit"?
+    item.finding.topology_evidence.support[0].observed+' reciprocal links; peer reference '+
+    [...new Set(item.finding.topology_evidence.support.map(s=>s.reference))].join(' / '):'No reciprocal connection observed',
    item.finding.status==="parallel-link-deficit"?"Similar switches have more parallel links":"Similar switches connect here; the port number is unknown"]),$("detail"));
  }
  if(!up&&review.hostMappings.size){

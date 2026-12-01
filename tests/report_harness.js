@@ -40,7 +40,7 @@ assert(!html.includes('id="apply-group-review"'),'no second apply step');
 assert(!html.includes('id="group-device-search"')&&!html.includes('id="group-device-names"'));
 for(const id of ['advanced-view','search','chassis','meta','stats','state-summary','check-coverage','connection-view','focus-switch','simple-graph','selection-sketch','connectivity','reset','group-clear-draft','graph','hierarchy','expand-hosts','fit-graph','zoom-graph','show-nonactive','all-layers'])assert(!html.includes('id="'+id+'"'),'removed duplicate control '+id);
 const expectedLayers=['layers','navigation','group','switch-group'].includes(process.argv[3])?[2,1,0,-1]:
- ['simple','field','lateral','host-count','pair-issues'].includes(process.argv[3])||process.argv[3].startsWith('capacity-')?[1,0,-1]:[0,-1];
+ ['simple','field','lateral','host-count','pair-issues','parallel','peer-gap'].includes(process.argv[3])||process.argv[3].startsWith('capacity-')?[1,0,-1]:[0,-1];
 assert.deepEqual(get('architecture').children.filter(e=>e.className==='architecture-tier').map(e=>e.attrs['data-layer']),expectedLayers);
 const widths=get('architecture').children.filter(e=>e.className==='architecture-tier'&&e.attrs['data-layer']!==-2).map(e=>Number.parseFloat(e.style.width));
 assert(widths.every((width,i)=>width>=60&&width<=100&&(!i||width>widths[i-1])),'tiers retain a wider trapezoid, increasing toward the bottom');
@@ -66,7 +66,7 @@ hostToggle().onclick();assert.equal(hostCards().length,0);
 // Review diagrams are lazy, draw every available unit/model, and retain raw evidence separately.
 for(const explanation of descendants(get('findings')).filter(e=>e.tag==='details'&&e.children[0]?.textContent==='Why this needs review')){
  assert(!explanation.querySelector('svg'));explanation.open=true;explanation.ontoggle();
- assert(explanation.querySelector('svg'));assert(!explanation.querySelector('table'));
+ assert(explanation.querySelector('svg'));
  const selector=explanation.querySelector('select');
  for(const option of selector.children){selector.value=option.value;selector.onchange();assert(explanation.querySelector('svg'));}
 }
@@ -76,7 +76,24 @@ assert(run('reviewModels(findings,null).every(m=>m.rows.every(r=>(!r.gap||r.gap.
 run('drawReviewDiagrams(document.getElementById("review-test"),findings,null)');
 const reviewSelect=get('review-test').querySelector('select');
 for(const option of reviewSelect.children){reviewSelect.value=option.value;reviewSelect.onchange();assert(get('review-test').querySelector('svg'));}
-if(process.argv[3]==='pair-issues'){
+if(['parallel','peer-gap'].includes(process.argv[3])){
+ const expected=process.argv[3]==='parallel'?15:0;
+ for(const owner of ['null', 'groups.get(membership.get("0x0000000000000001"))', 'groups.get(membership.get("0x0000000000000005"))']){
+  run('var comparisonFinding=findings.find(f=>f.status==="'+(expected?'parallel-link-deficit':'unobserved-peer-pattern')+'"); var countModel=reviewModels([comparisonFinding],'+owner+')[0];');
+  assert.equal(run('countModel.comparisons[0].observed'),expected);
+  if(expected)assert.deepEqual(Array.from(run('countModel.comparisons[0].references')),[16]);
+  assert.equal(run('countModel.rows.reduce((n,r)=>n+r.actual.length,0)'),expected);
+  assert(run('countModel.rows.every(r=>Number.isInteger(r.local.port)&&r.actual.every(a=>Number.isInteger(a.end.port)))'));
+  get('review-test').replaceChildren();run('reviewWiring(document.getElementById("review-test"),countModel,countModel.rows)');
+  const wires=descendants(get('review-test')).filter(e=>e.attrs.class==='review-wire');
+  assert.equal(wires.length,expected,'draw exactly the observed links, without an additional suggested cable');
+  assert(wires.every(w=>w.attrs['data-kind']==='observed'));
+  for(const wire of wires){wire.onclick();assert.equal(rows().length,1,'a wire opens only its own endpoint records');}
+  run('drawReviewDiagrams(document.getElementById("review-test"),[comparisonFinding],'+owner+')');
+  assert.match(text(get('review-test')),/missing cable count and port mapping are unconfirmed/);
+  assert(!descendants(get('review-test')).some(e=>e.attrs['data-kind']==='gap'));
+ }
+}else if(process.argv[3]==='pair-issues'){
  const entries=()=>get('findings').children.filter(e=>e.className?.includes('issue-group'));
  const assertPair=()=>{
   assert.equal(entries().length,1,'all unit warnings belong to one connection entry');
