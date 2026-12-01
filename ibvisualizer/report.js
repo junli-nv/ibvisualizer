@@ -396,6 +396,7 @@ function drawArchitecture(){
    button.setAttribute("aria-label",type(layer)+" "+g.label);
    button.title=g.label+"\n"+groupNodes(g).map(n=>n.id).join("\n")+"\n"+(layer===-2?"Role unresolved":"Observed up ports: "+c.up+"; down ports: "+c.down);
    el("span",g.label,button).className="architecture-name";
+   appendSwitchModel(button,g);
    el("span",layer===-2?"↑ ?     ↓ ?":"↑ "+c.up+"     ↓ "+c.down,button).className="architecture-ports";
    if(reason){el("span",reason,button).className="architecture-review-reason";button.title+=(high?"\nHigh-priority potential capacity bottleneck: ":"\nReview suggested, not confirmed fault: ")+reason;}
    button.onclick=()=>selectArchitectureSwitch(g);
@@ -552,6 +553,7 @@ function drawFocusedArchitecture(g){
   button.setAttribute("aria-label",type(groupLayer(peer))+" "+peer.label);
   button.title=peer.label+"\n"+groupNodes(peer).map(n=>n.id).join("\n")+(center?"\nSelected device":"\nClick to explore this device's own connections");
   el("span",peer.label,button).className="architecture-name";
+  appendSwitchModel(button,peer);
   el("span",peer.kind!=="Switch"?hostCardLabel(peer):groupLayer(peer)===-2?"↑ ?     ↓ ?":"↑ "+c.up+"     ↓ "+c.down,button).className="architecture-ports";
   if(!center){
    const ports=new Set(item.links.map(l=>endpointKey(membership.get(l.a.node)===peer.id?l.a:l.b))).size;
@@ -678,5 +680,5 @@ $("plane-filter").onchange=()=>{closeEvidence();draw();};
 $("architecture-back").onclick=navigateBack;
 $("architecture-overview").onclick=returnOverview;
 $("show-selected-ports").onclick=()=>{const g=groups.get(selected);if(g)showPorts(new Set(groupNodes(g).map(n=>n.id)),g.label+" · Source port records");};
-populateScopes();initializeGroupReview();
+populateScopes();initializeGroupReview();drawSwitchModelGuide();
 draw();

@@ -26,7 +26,7 @@ def render(snapshot):
     data['extra_observations'] = records[len(snapshot['ports']):]
     payload = json.dumps(data, ensure_ascii=True, separators=(',', ':')).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     script = "\n".join(root.joinpath(name).read_text(encoding="utf-8") for name in
-                       ("hosts.js", "group_review.js", "review.js", "report.js"))
+                       ("hosts.js", "group_review.js", "review.js", "models.js", "report.js"))
     return (root.joinpath("report.html").read_text(encoding="utf-8")
         .replace("/*STYLE*/", root.joinpath("report.css").read_text(encoding="utf-8"))
         .replace("/*SCRIPT*/", script)

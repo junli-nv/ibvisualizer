@@ -15,6 +15,29 @@ from test_topology import network, two_tier
 
 @unittest.skipUnless(shutil.which('node'), 'optional Node DOM harness')
 class JavascriptTests(unittest.TestCase):
+    def test_switch_model_labels_and_guide_preserve_unknowns_and_ib_ids(self):
+        text, ids = two_tier()
+        descriptions = {
+            'wrong-SPINE-0': 'MF0;guide-leaf-0:Q3400_RA/U4',
+            'wrong-SPINE-1': 'MF0;guide-leaf-1:MQM9700/U1',
+            'wrong-SPINE-2': 'MF0;guide-leaf-2:Q9999/U1',
+            'wrong-LEAF-0': 'MF0;guide-spine-0:Q3400-RA/U1',
+            'wrong-LEAF-1': 'MF0;guide-spine-1:QM9700/U1',
+            'wrong-LEAF-2': 'MF0;guide-spine-2:constructor/U1',
+            'wrong-LEAF-3': 'MF0;guide-spine-3:Q3400_RA_FAKE/U1',
+        }
+        for old, new in descriptions.items():
+            text = text.replace(old, new)
+        # A high source ID remains an IB ID, without converting it to a cage number.
+        text = text.replace('1 20[ ]', '1 108[ ]')
+        snapshot = parse(text)
+        snapshot['checks'] = consistency(snapshot) + operational(snapshot) + infer(snapshot)['findings']
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'models.html'; path.write_text(render(snapshot))
+            result = subprocess.run(['node', str(Path(__file__).with_name('report_harness.js')),
+                                     str(path), 'models'], capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_peer_count_differences_do_not_draw_invented_cables(self):
         extra = [('l%d' % i, 100 + p * 4 + j, 's%d' % j, 100 + p * 4 + i)
                  for i in range(4) for j in range(4) for p in range(15)

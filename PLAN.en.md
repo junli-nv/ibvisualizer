@@ -14,6 +14,7 @@ New features require a confirmed use case; passing tests does not establish that
 - Sparse far-side access cohorts use exact neighbor structure and ordinary CA evidence, including generic CX7 descriptions; retain distance alternatives and independent adapter identities.
 - Possible gaps, parallel deficits, layer outliers, module ports and host mapping checks without treating inference as design.
 - Leaf and higher-tier-backed Spine capacity assessment, distinguishing port counts, reported capacity and measured congestion.
+- Reported switch models appear on overview/focused cards and in a report-specific port-numbering guide; two verified connector references remain separate from observed IB IDs and unknown models.
 - One adaptive diagram with host/switch selection, drill-down, Back, breadcrumbs, unit Scope and device groups.
 - Unified name/GUID/Slurm selection, immediate updates, selected-device lists, one clear action, dynamic adapter counts and paging.
 - One Connection evidence diagram combines observed wires and distinct dashed device-pair candidates, including candidate-only cases; retain unknown candidate ports and separate observed/reference counts.

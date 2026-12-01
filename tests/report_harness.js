@@ -29,6 +29,8 @@ const assertFullSwitchNames=()=>{
  for(const card of architectureDevices().filter(e=>e.className.split(' ').includes('architecture-switch-device'))){
   const name=card.children.find(e=>e.className==='architecture-name');
   assert.equal(name.textContent,run('groups.get('+JSON.stringify(card.attrs['data-group'])+').label'),'switch cards retain the full device name');
+  assert(card.children.some(e=>e.className==='architecture-model'&&e.textContent.startsWith('Model: ')),
+   'overview, center and neighbor switch cards show a separate source-model label');
  }
 };
 assertFullSwitchNames();
@@ -40,7 +42,7 @@ assert(!html.includes('id="apply-group-review"'),'no second apply step');
 assert(!html.includes('id="group-device-search"')&&!html.includes('id="group-device-names"'));
 for(const id of ['advanced-view','search','chassis','meta','stats','state-summary','check-coverage','connection-view','focus-switch','simple-graph','selection-sketch','connectivity','reset','group-clear-draft','graph','hierarchy','expand-hosts','fit-graph','zoom-graph','show-nonactive','all-layers'])assert(!html.includes('id="'+id+'"'),'removed duplicate control '+id);
 const expectedLayers=['layers','navigation','group','switch-group'].includes(process.argv[3])?[2,1,0,-1]:
- ['simple','field','lateral','host-count','pair-issues','parallel','peer-gap'].includes(process.argv[3])||process.argv[3].startsWith('capacity-')?[1,0,-1]:[0,-1];
+ ['simple','field','lateral','host-count','pair-issues','parallel','peer-gap','models'].includes(process.argv[3])||process.argv[3].startsWith('capacity-')?[1,0,-1]:[0,-1];
 assert.deepEqual(get('architecture').children.filter(e=>e.className==='architecture-tier').map(e=>e.attrs['data-layer']),expectedLayers);
 const widths=get('architecture').children.filter(e=>e.className==='architecture-tier'&&e.attrs['data-layer']!==-2).map(e=>Number.parseFloat(e.style.width));
 assert(widths.every((width,i)=>width>=60&&width<=100&&(!i||width>widths[i-1])),'tiers retain a wider trapezoid, increasing toward the bottom');
@@ -76,7 +78,25 @@ assert(run('reviewModels(findings,null).every(m=>m.rows.every(r=>(!r.gap||r.gap.
 run('drawReviewDiagrams(document.getElementById("review-test"),findings,null)');
 const reviewSelect=get('review-test').querySelector('select');
 for(const option of reviewSelect.children){reviewSelect.value=option.value;reviewSelect.onchange();assert(get('review-test').querySelector('svg'));}
-if(['parallel','peer-gap'].includes(process.argv[3])){
+if(process.argv[3]==='models'){
+ const guide=text(get('switch-model-guide'));
+ assert.match(guide,/144 native 800 Gb\/s data ports over 72 OSFP cages/);
+ assert.match(guide,/64 native 400 Gb\/s data ports over 32 OSFP cages/);
+ for(const name of ['Q9999','constructor','Q3400_RA_FAKE','Not reported']){
+  const card=get('switch-model-guide').children.find(e=>e.attrs['data-model']===name);
+  assert(card);assert.match(text(card),/Hardware specification unknown/);
+  assert(!card.querySelector('svg'),'unknown models must not inherit a known panel sketch');
+ }
+ assert.match(guide,/observed IB port IDs: 1–108/);
+ assert.match(guide,/not OSFP cage numbers/);
+ assert.equal(run('reviewPortLabel("0x0000000000000001",108)'),'Q3400_RA · IB port 108');
+ assert.equal(run('switchModelReference("Q3400_RA").ports'),144);
+ assert.equal(run('switchModelReference("QM9700").ports'),64);
+ assert.equal(run('reportedSwitchModel({kind:"CA",description:"host:Q3400_RA/U4"})'),null);
+ assert.match(text(namedCard('MF0;guide-leaf-0:Q3400_RA/U4'.replace('MF0;',''))),/Model: Q3400_RA/);
+ architectureDevices().find(e=>e.attrs['data-layer']===0).onclick();assertFullSwitchNames();
+ assert(architectureDevices().some(e=>e.className.includes('selected')));
+}else if(['parallel','peer-gap'].includes(process.argv[3])){
  const expected=process.argv[3]==='parallel'?15:0;
  for(const owner of ['null', 'groups.get(membership.get("0x0000000000000001"))', 'groups.get(membership.get("0x0000000000000005"))']){
   run('var comparisonFinding=findings.find(f=>f.status==="'+(expected?'parallel-link-deficit':'unobserved-peer-pattern')+'"); var countModel=reviewModels([comparisonFinding],'+owner+')[0];');

@@ -10,6 +10,11 @@ function reviewUnit(ids){
  const units=[...new Set(ids.map(id=>T.get(id)?.unit).filter(Boolean))];
  return units.length===1?units[0]:units.length?"Mixed units":"Ports";
 }
+function reviewPortLabel(id,port){
+ const node=N.get(id),model=reportedSwitchModel(node);
+ if(node?.kind==='Switch')return (model?model+' · ':'')+'IB port '+(port??'unknown');
+ return (node?.adapter?node.adapter+' · ':'')+'Port '+(port??'unknown');
+}
 function reviewModels(items,owner){
  const models=new Map();
  const model=(kind,key,title,basis)=>{
@@ -154,7 +159,7 @@ function reviewWiring(parent,m,rows){
    const label=reviewText(svg,lx+9,yy+18,short,'review-device-label');
    reviewTitle(label,reviewNodeLabel(row.local.node));
    reviewText(svg,lx+9,yy+36,row.candidate?'Port unknown · inferred endpoint':
-    (N.get(row.local.node)?.adapter||row.local.adapter||T.get(row.local.node)?.unit||'')+' · Port '+(row.local.port??'unknown'),'review-port');
+    reviewPortLabel(row.local.node,row.local.port),'review-port');
   }
   for(const id of targetIds){
    const yy=targetY.get(id),group=targets.filter(t=>t.end.node===id);
@@ -163,7 +168,7 @@ function reviewWiring(parent,m,rows){
    const caption=reviewText(svg,rx+9,yy+19,short,'review-device-label');reviewTitle(caption,N.get(id)?.description||chassis.get(id)?.label||id);
    for(const target of group){
     const ey=ty.get(target);
-    reviewText(svg,rx+9,ey+4,target.row.candidate?'Port unknown · inferred endpoint':'Port '+(target.end.port??'unknown'),'review-port');
+    reviewText(svg,rx+9,ey+4,target.row.candidate?'Port unknown · inferred endpoint':reviewPortLabel(target.end.node,target.end.port),'review-port');
    }
   }
   if(!targets.length)reviewText(svg,rx,100,ref?'No reference supplied':'Peer not verified','review-small');

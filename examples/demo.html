@@ -34,6 +34,10 @@ select{padding:8px;border:1px solid #abc0cb;border-radius:6px;color:#15465a;back
 .architecture-device{flex:1 1 148px;min-width:0;max-width:100%;padding:6px 8px;background:white;min-height:62px;border-color:#a9c6d1}
 .architecture-device .architecture-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:600}
 .architecture-device .architecture-ports{display:block;font-size:12px;margin-top:5px;font-variant-numeric:tabular-nums}
+.architecture-model{display:block;font-size:11px;color:#536b7a;margin-top:4px;overflow-wrap:anywhere}
+.switch-model-card{border:1px solid #dce5e9;border-radius:8px;margin-top:12px;padding:12px;overflow:auto}
+.switch-model-card h3{margin:0;font-size:15px}
+.switch-model-card svg{min-width:700px;max-width:900px}
 .architecture-device.review{border-color:#c59642;background:#fff8e9}.architecture-device.selected{border:2px solid #205f81;background:#e4f0fb}
 .architecture-connector{height:27px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#55788a;gap:10px;width:100%}
 .architecture-connector .architecture-arrow{font-size:23px;line-height:1;color:#668d9d}.architecture-empty{font-size:12px;color:#6f818d;padding:9px}
@@ -107,6 +111,7 @@ List: HGX[082,138,609,619,654],HGX[390-443]"></textarea></label>
 <p id="architecture-summary" class="note"></p>
 <div id="architecture" aria-label="Centered Core Spine Leaf Hosts architecture"></div>
 <p class="note architecture-key">Switch cards: ↑ Up ports · ↓ Down ports. Host cards show network adapters. Switch port counts include connections that are not Active. Overview and center-card colors describe device-wide issues; neighbor colors describe connections to the center. Red means high-priority review; yellow means other review items. Other device-wide risks on neighbors are separate notes. Capacity risks do not mean measured congestion. Dashed cards are suggested peers, not observed connections.</p>
+<details><summary>Switch models and port numbering</summary><div id="switch-model-guide"></div></details>
 </section>
 <section id="switch-selection" hidden>
 <h2 id="selection-title">Selected switch connections</h2>
@@ -325,6 +330,11 @@ function reviewUnit(ids){
  const units=[...new Set(ids.map(id=>T.get(id)?.unit).filter(Boolean))];
  return units.length===1?units[0]:units.length?"Mixed units":"Ports";
 }
+function reviewPortLabel(id,port){
+ const node=N.get(id),model=reportedSwitchModel(node);
+ if(node?.kind==='Switch')return (model?model+' · ':'')+'IB port '+(port??'unknown');
+ return (node?.adapter?node.adapter+' · ':'')+'Port '+(port??'unknown');
+}
 function reviewModels(items,owner){
  const models=new Map();
  const model=(kind,key,title,basis)=>{
@@ -469,7 +479,7 @@ function reviewWiring(parent,m,rows){
    const label=reviewText(svg,lx+9,yy+18,short,'review-device-label');
    reviewTitle(label,reviewNodeLabel(row.local.node));
    reviewText(svg,lx+9,yy+36,row.candidate?'Port unknown · inferred endpoint':
-    (N.get(row.local.node)?.adapter||row.local.adapter||T.get(row.local.node)?.unit||'')+' · Port '+(row.local.port??'unknown'),'review-port');
+    reviewPortLabel(row.local.node,row.local.port),'review-port');
   }
   for(const id of targetIds){
    const yy=targetY.get(id),group=targets.filter(t=>t.end.node===id);
@@ -478,7 +488,7 @@ function reviewWiring(parent,m,rows){
    const caption=reviewText(svg,rx+9,yy+19,short,'review-device-label');reviewTitle(caption,N.get(id)?.description||chassis.get(id)?.label||id);
    for(const target of group){
     const ey=ty.get(target);
-    reviewText(svg,rx+9,ey+4,target.row.candidate?'Port unknown · inferred endpoint':'Port '+(target.end.port??'unknown'),'review-port');
+    reviewText(svg,rx+9,ey+4,target.row.candidate?'Port unknown · inferred endpoint':reviewPortLabel(target.end.node,target.end.port),'review-port');
    }
   }
   if(!targets.length)reviewText(svg,rx,100,ref?'No reference supplied':'Peer not verified','review-small');
@@ -522,6 +532,60 @@ function drawReviewDiagrams(parent,items,owner){
   }
  };
  select.onchange=()=>draw(Number(select.value));draw(0);
+}
+
+"use strict";
+// Hardware references explain connector counts; they never remap source ports
+// or constrain parsing, hierarchy, link checks, or capacity calculations.
+const SWITCH_MODEL_REFERENCES={
+ 'Q3400-RA':{name:'NVIDIA Q3400-RA',cages:72,ports:144,rate:800,
+  note:'Native XDR data-port specification; management/internal records are separate.',
+  source:'https://networking-docs.nvidia.com/xdrswitcheshw/introduction'},
+ 'MQM9700':{name:'NVIDIA QM9700 / MQM9700',cages:32,ports:64,rate:400,
+  note:'Native NDR data-port specification; split profiles can change logical numbering.',
+  source:'https://docs.nvidia.com/dgx-superpod/design-guide-cabling-data-centers/latest/ndr-components.html'}
+};
+function reportedSwitchModel(node){
+ if(node?.kind!=='Switch')return null;
+ return node.description.match(/:([^:/\s]+)(?:\/[Uu]\d+)?$/)?.[1]||null;
+}
+function switchModelReference(model){
+ const key=model?.toUpperCase().replace(/_/g,'-'),name=key==='QM9700'?'MQM9700':key;
+ return Object.prototype.hasOwnProperty.call(SWITCH_MODEL_REFERENCES,name)?SWITCH_MODEL_REFERENCES[name]:null;
+}
+function appendSwitchModel(parent,group){
+ if(group.kind!=='Switch')return;
+ const names=[...new Set(groupNodes(group).map(reportedSwitchModel).filter(Boolean))].sort(compare);
+ const caption=el('span','Model: '+(names.join(' / ')||'not reported'),parent);caption.className='architecture-model';
+ caption.title='Model token from the source switch description; not verified hardware inventory.';
+}
+function drawSwitchModelGuide(){
+ const root=$('switch-model-guide');root.replaceChildren();
+ const entries=new Map(),byNode=new Map();
+ for(const node of D.nodes){
+  if(node.kind!=='Switch')continue;
+  const name=reportedSwitchModel(node)||'Not reported';
+  if(!entries.has(name))entries.set(name,{name,guids:0,min:Infinity,max:-Infinity});
+  const entry=entries.get(name);entry.guids++;byNode.set(node.id,entry);
+ }
+ for(const port of D.ports){const entry=byNode.get(port.node);if(entry){entry.min=Math.min(entry.min,port.port);entry.max=Math.max(entry.max,port.port);}}
+ el('p','Models below come from switch descriptions across the whole report. IB port IDs are source identifiers, not OSFP cage numbers. Physical panel mapping remains unknown unless separately established. U labels and repeated unit records do not establish additional physical cables.',root).className='note';
+ for(const entry of [...entries.values()].sort((a,b)=>compare(a.name,b.name))){
+  const card=el('div',null,root);card.className='switch-model-card';card.setAttribute('data-model',entry.name);
+  el('h3',entry.name,card);
+  el('p',entry.guids+' switch GUIDs · observed IB port IDs: '+(entry.min===Infinity?'unknown':entry.min+'–'+entry.max),card).className='note';
+  const spec=switchModelReference(entry.name);
+  if(!spec){el('p','Hardware specification unknown. Source model and port IDs are preserved; no panel layout is assumed.',card);continue;}
+  el('p',spec.name+' · '+spec.ports+' native '+spec.rate+' Gb/s data ports over '+spec.cages+' OSFP cages',card);
+  const svg=reviewSvg(card,760,135,'One OSFP cage carries two native data ports; schematic only');
+  reviewText(svg,16,24,'One OSFP cage · schematic, not a physical port map','review-panel-title');
+  reviewBox(svg,16,40,300,70,'#eef5fc');
+  reviewBox(svg,28,52,132,45,'#fff');reviewBox(svg,172,52,132,45,'#fff');
+  reviewText(svg,42,80,spec.rate+'G port');reviewText(svg,186,80,spec.rate+'G port');
+  reviewText(svg,344,77,spec.cages+' cages × 2 native ports = '+spec.ports+' data ports','review-port');
+  el('p',spec.note+' Observed IB port ranges are not physical connector counts.',card).className='note';
+  const link=el('a','NVIDIA hardware reference',card);link.setAttribute('href',spec.source);link.setAttribute('target','_blank');link.setAttribute('rel','noopener noreferrer');
+ }
 }
 
 "use strict";
@@ -922,6 +986,7 @@ function drawArchitecture(){
    button.setAttribute("aria-label",type(layer)+" "+g.label);
    button.title=g.label+"\n"+groupNodes(g).map(n=>n.id).join("\n")+"\n"+(layer===-2?"Role unresolved":"Observed up ports: "+c.up+"; down ports: "+c.down);
    el("span",g.label,button).className="architecture-name";
+   appendSwitchModel(button,g);
    el("span",layer===-2?"↑ ?     ↓ ?":"↑ "+c.up+"     ↓ "+c.down,button).className="architecture-ports";
    if(reason){el("span",reason,button).className="architecture-review-reason";button.title+=(high?"\nHigh-priority potential capacity bottleneck: ":"\nReview suggested, not confirmed fault: ")+reason;}
    button.onclick=()=>selectArchitectureSwitch(g);
@@ -1078,6 +1143,7 @@ function drawFocusedArchitecture(g){
   button.setAttribute("aria-label",type(groupLayer(peer))+" "+peer.label);
   button.title=peer.label+"\n"+groupNodes(peer).map(n=>n.id).join("\n")+(center?"\nSelected device":"\nClick to explore this device's own connections");
   el("span",peer.label,button).className="architecture-name";
+  appendSwitchModel(button,peer);
   el("span",peer.kind!=="Switch"?hostCardLabel(peer):groupLayer(peer)===-2?"↑ ?     ↓ ?":"↑ "+c.up+"     ↓ "+c.down,button).className="architecture-ports";
   if(!center){
    const ports=new Set(item.links.map(l=>endpointKey(membership.get(l.a.node)===peer.id?l.a:l.b))).size;
@@ -1204,6 +1270,6 @@ $("plane-filter").onchange=()=>{closeEvidence();draw();};
 $("architecture-back").onclick=navigateBack;
 $("architecture-overview").onclick=returnOverview;
 $("show-selected-ports").onclick=()=>{const g=groups.get(selected);if(g)showPorts(new Set(groupNodes(g).map(n=>n.id)),g.label+" · Source port records");};
-populateScopes();initializeGroupReview();
+populateScopes();initializeGroupReview();drawSwitchModelGuide();
 draw();
 </script></html>
