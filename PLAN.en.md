@@ -17,6 +17,7 @@ New features require a confirmed use case; passing tests does not establish that
 - Unified name/GUID/Slurm selection, immediate updates, selected-device lists, one clear action, dynamic adapter counts and paging.
 - Connection-level neighbor coloring with separate device risks; lazy wiring/capacity diagrams and source records.
 - unittest, Node interaction checks and fixed local-sample acceptance; no live collection entry point.
+- Pair-based switch connection issues name both endpoints and combine unit evidence; direct card navigation and upper/lower evidence replace duplicate detail selectors and the advanced-settings panel.
 
 ## Next: reliability within the current scope
 

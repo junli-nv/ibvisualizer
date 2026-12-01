@@ -2,10 +2,8 @@
 body{margin:0}header{background:#102d3c;color:white;padding:14px 4%;display:flex;justify-content:space-between;gap:20px}
 small{letter-spacing:3px;color:#87d6d2}h1{margin:3px 0;font-size:26px}header p{color:#bbced8;font-size:13px;margin:5px 0}
 main{max-width:1600px;margin:auto;padding:20px 3%}section{background:white;border:1px solid #dce5e9;border-radius:12px;margin-bottom:20px;padding:18px;overflow:auto}
-input:not([type=checkbox]){display:block;width:100%;margin-top:8px;padding:11px;border:1px solid #abc0cb;border-radius:7px}
 button{background:#edf5f6;border:1px solid #b9cdd5;border-radius:6px;color:#15465a;padding:9px;cursor:pointer}
 button:hover{background:#ceeae7}.note{font-size:13px;color:#536b7a;line-height:1.7}
-#stats{display:flex;align-items:center;gap:24px;flex-wrap:wrap}#stats b{font-size:27px;display:block}
 svg{display:block;width:100%;min-width:800px}svg text{font-size:12px;fill:#173e54}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;border-bottom:1px solid #e2e9ed;padding:10px;vertical-align:top}
 th{color:#547080}td{overflow-wrap:anywhere}pre{white-space:pre-wrap;font-size:12px}
 #portmap{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}#portmap button.down{background:#eee;color:#666}
@@ -15,9 +13,6 @@ th{color:#547080}td{overflow-wrap:anywhere}pre{white-space:pre-wrap;font-size:12
 button:disabled{opacity:.45;cursor:default}td{white-space:pre-line}
 select{padding:8px;border:1px solid #abc0cb;border-radius:6px;color:#15465a;background:white}
 #capacity:empty{display:none}
-.detail-toolbar{display:flex;gap:16px;align-items:end;flex-wrap:wrap;padding:12px 18px}
-.detail-toolbar label{font-size:13px;display:flex;flex-direction:column;gap:6px}.detail-toolbar label:nth-child(2){flex:1;min-width:280px}
-.detail-toolbar select{max-width:100%}
 .panel{background:white;border:1px solid #dce5e9;border-radius:10px;padding:16px 18px;margin-bottom:16px;overflow:auto}
 .panel>summary{font-size:15px;font-weight:600;cursor:pointer}.panel[open]>summary{margin-bottom:16px}
 /* The global architecture is always first, independent of the detail view. */
@@ -75,7 +70,6 @@ select{padding:8px;border:1px solid #abc0cb;border-radius:6px;color:#15465a;back
 .architecture-host-scope{font-size:12px;color:#526e80;margin:4px auto 9px;max-width:720px;line-height:1.5}
 .architecture-host-stats{font-weight:600}
 
-.source-search{display:flex;flex-direction:column;gap:7px;max-width:520px;font-size:13px}#meta{overflow-wrap:anywhere}
 
 .group-review-bar{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-top:12px}
 #group-review{flex:1;min-width:240px;border:1px solid #cadce6;border-radius:8px;padding:10px 12px;background:#f8fbfd}

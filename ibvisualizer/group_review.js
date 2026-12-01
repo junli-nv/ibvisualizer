@@ -1,5 +1,5 @@
 "use strict";
-// Store GUIDs so a reviewed device set survives changes to chassis grouping.
+// Store observed GUIDs separately from inferred device groups.
 let reviewNodes=new Set(),reviewGroupIds=new Set(),reviewSeedIds=new Set(),groupPickerPage=0;
 function groupInReview(g){return !reviewNodes.size||reviewGroupIds.has(g.id);}
 function linkInReview(link){return !reviewNodes.size||[link.a,link.b].every(e=>reviewGroupIds.has(membership.get(e.node)));}
@@ -139,7 +139,7 @@ function applyDeviceSelection(){
  topologyHistory.length=0;
  const seeds=[...new Set([...reviewNodes].map(id=>membership.get(id)))];
  selected=seeds.length===1&&groups.get(seeds[0])?.kind==='Switch'?seeds[0]:null;
- $('finding-filter').value='';$('search').value='';$('connection-view').value='all';
+ $('finding-filter').value='';
  closeEvidence();
  draw();
 }

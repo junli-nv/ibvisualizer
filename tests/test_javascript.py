@@ -15,6 +15,34 @@ from test_topology import network, two_tier
 
 @unittest.skipUnless(shutil.which('node'), 'optional Node DOM harness')
 class JavascriptTests(unittest.TestCase):
+    def test_multiunit_connection_issues_show_both_switches_once(self):
+        names, edges = {}, []
+        for host in range(4):
+            names['h%d' % host] = ('CA', 'host-%d rdma_0' % host)
+        for unit in range(1, 5):
+            for tier in ('leaf', 'spine'):
+                for i in range(4):
+                    names['%s%d-u%d' % (tier, i, unit)] = ('Switch', 'MF0;%s-%d:model/U%d' % (tier, i, unit))
+            for leaf in range(4):
+                edges.append(('leaf%d-u%d' % (leaf, unit), 20, 'h%d' % leaf, unit))
+                for spine in range(4):
+                    if leaf == spine == 0 and unit != 3:
+                        continue
+                    edges.append(('leaf%d-u%d' % (leaf, unit), spine + 1, 'spine%d-u%d' % (spine, unit), leaf + 1))
+        text, ids = network(names, edges)
+        snapshot = parse(text)
+        for link in snapshot['links']:
+            if {link['a']['node'], link['b']['node']} == {ids['leaf0-u3'], ids['spine0-u3']}:
+                link['active'] = False
+                for record in link['observations']:
+                    record['state'] = 'Initialize'
+        snapshot['checks'] = consistency(snapshot) + operational(snapshot) + infer(snapshot)['findings']
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'connections.html'; path.write_text(render(snapshot))
+            result = subprocess.run(['node', str(Path(__file__).with_name('report_harness.js')), str(path), 'pair-issues'],
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_host_adapter_counts_do_not_sum_unit_port_records(self):
         names = {'h%d' % i: ('CA', 'HGX082 rdma_%d' % i) for i in range(8)}
         edges = []

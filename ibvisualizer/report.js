@@ -26,7 +26,7 @@ function regroup(){
   if(!chassisLayers.has(n.chassis))chassisLayers.set(n.chassis,new Set());chassisLayers.get(n.chassis).add(n.layer);
  }
  for(const n of D.nodes){
-  const candidate=$("chassis").checked?T.get(n.id)?.chassis:null;
+  const candidate=T.get(n.id)?.chassis;
   const id=candidate?(chassisLayers.get(candidate).size>1?candidate+"|layer:"+T.get(n.id).layer:candidate):(n.host?"host:"+n.host.toLowerCase():n.id);
   if(!groups.has(id))groups.set(id,{id,label:chassis.get(candidate)?.label||n.host||label(n),nodes:[],kind:n.host?"Host":n.kind});
   groups.get(id).nodes.push(n);membership.set(n.id,id);
@@ -40,21 +40,16 @@ function regroup(){
  }
 }
 regroup();
-const nodeText=new Map(D.nodes.map(n=>[n.id,(n.description+" "+n.id).toLowerCase()]));
-const portMatches=(p,q)=>!q||nodeText.get(p.node).includes(q)||p.raw.toLowerCase().includes(q);
-let selected=null,searchTimer=null;
+let selected=null;
 let overviewHostsExpanded=false,overviewHostPage=0;
 const topologyHistory=[];
 function navigationState(){
- return {selected,plane:currentPlane(),view:currentView(),findingFilter:$("finding-filter").value,chassis:$("chassis").checked,
-  search:$("search").value,overviewHostsExpanded,overviewHostPage};
+ return {selected,plane:currentPlane(),findingFilter:$("finding-filter").value,overviewHostsExpanded,overviewHostPage};
 }
 function restoreNavigation(state){
- clearTimeout(searchTimer);
- $("plane-filter").value=state.plane;$("connection-view").value=state.view;
+ $("plane-filter").value=state.plane;
  $("finding-filter").value=state.findingFilter||"";
- if($("chassis").checked!==state.chassis){$("chassis").checked=state.chassis;regroup();}
- $("search").value=state.search;selected=groups.has(state.selected)?state.selected:null;
+ selected=groups.has(state.selected)?state.selected:null;
  overviewHostsExpanded=!!state.overviewHostsExpanded;overviewHostPage=state.overviewHostPage||0;
  closeEvidence();
  draw();
@@ -63,7 +58,7 @@ function navigateBack(){if(topologyHistory.length)restoreNavigation(topologyHist
 function navigateHistory(index){const state=topologyHistory[index];if(!state)return;topologyHistory.splice(index);restoreNavigation(state);}
 function returnOverview(){
  topologyHistory.length=0;
- restoreNavigation({...navigationState(),selected:null,view:"all",findingFilter:"",search:""});
+ restoreNavigation({...navigationState(),selected:null,findingFilter:""});
 }
 function drawNavigation(){
  $("architecture-back").disabled=!topologyHistory.length;
@@ -78,7 +73,6 @@ function drawNavigation(){
  const g=groups.get(selected);if(g){el("span","›",trail);const label=el("span",briefName(g),trail);label.className="current";label.title=g.label;}
 }
 function closeEvidence(){
- clearTimeout(searchTimer);
  const panel=$("evidence-panel");panel.open=false;panel.hidden=true;
  for(const id of ["detail","portmap","capacity"])$(id).replaceChildren();
 }
@@ -102,9 +96,8 @@ function pager(parent,total,start,size,change){
 }
 function showPorts(ids,title){
  $("detail-title").textContent=title;
- const query=$("search").value.toLowerCase().trim();
  const ports=(ids?[...ids].flatMap(id=>portsByNode.get(id)||[]):D.ports).filter(p=>!reviewNodes.size||reviewGroupIds.has(membership.get(p.node)));
- showRows(ports.filter(p=>portMatches(p,query)&&portInView(p)));
+ showRows(ports.filter(p=>portInScope(p)));
 }
 function showRows(ports,start=0){
  openEvidence();
@@ -159,26 +152,15 @@ const findingPriority=f=>f.status==="layer-link-outlier"||f.status==="module-por
  f.status==="unobserved-peer-pattern"||f.status==="parallel-link-deficit"?2:f.category==="observation"?3:f.nodes?.some(n=>T.has(n))?4:5;
 const findings=[...D.issues,...(D.checks||[])].sort((a,b)=>findingPriority(a)-findingPriority(b));
 const currentPlane=()=>$("plane-filter").value||"";
-const currentView=()=>$("connection-view").value||"leaf-spine";
 function nodeLayer(node){
  const n=N.get(node);
  if(!n)return null;
  return n.kind==="Switch"?T.get(node)?.layer:n.kind==="CA"&&!n.internal?-1:-3;
 }
-function layerInView(layer){
- return !T.size||currentView()==="all"||({"host-leaf":[-1,0],"leaf-spine":[0,1],"spine-core":[1,2]}[currentView()]||[]).includes(layer);
-}
-function linkInView(link){
- if(!linkInScope(link))return false;
- if(currentView()==="all"||!T.size)return true;
- const a=T.get(link.a.node),b=T.get(link.b.node);
- if(a?.chassis&&a.chassis===b?.chassis&&a.layer===b.layer)return false;
- return layerInView(nodeLayer(link.a.node))&&layerInView(nodeLayer(link.b.node));
-}
-function portInView(p){
+function portInScope(p){
  const links=linksByPort.get(endpointKey(p))||[];
  if(currentPlane()&&T.get(p.node)?.component!==currentPlane()&&!links.some(linkInPlane))return false;
- return currentView()==="all"||!T.size||links.some(linkInView);
+ return true;
 }
 const linkInPlane=l=>!currentPlane()||[l.a,l.b].some(e=>T.get(e.node)?.component===currentPlane());
 const linkInScope=l=>linkInPlane(l)&&linkInReview(l);
@@ -199,20 +181,11 @@ function groupLayer(g){
 function selectArchitectureSwitch(g){
  if(selected!==g.id)topologyHistory.push(navigationState());
  if(!groupInPlane(g))$("plane-filter").value="";
- const layer=groupLayer(g);
- $("connection-view").value=layer===2?"spine-core":layer===0||layer===1?"leaf-spine":layer===-1?"host-leaf":"all";
- $("search").value="";selected=g.id;closeEvidence();draw();
+ selected=g.id;closeEvidence();draw();
 }
 function draw(){
  for(const cache of [reviewCache,issueCache,neighborCache,connectionCache,hostConnectionCache])cache.clear();
  buildGroupReview();drawGroupStatus();$("clear-group-review").hidden=!reviewNodes.size;
- const available=[...groups.values()].filter(g=>g.kind==="Switch"&&groupInPlane(g)&&groupInReview(g)&&layerInView(groupLayer(g)));
- $("focus-switch").replaceChildren();const overview=el("option","All switches in view",$("focus-switch"));overview.value="";
- for(const g of available.sort((a,b)=>reviewSwitch(b).score-reviewSwitch(a).score||groupLayer(a)-groupLayer(b)||compare(a.label,b.label))){
-  const risk=reviewSwitch(g).risk,layer=groupLayer(g);
-  const option=el("option",(risk?"[CHECK] ":"")+(layer===1?"Spine":layer===0?"Leaf":layer===2?"Core":"Unknown")+" · "+g.label,$("focus-switch"));option.value=g.id;
- }
- $("focus-switch").value=selected||"";
  showFindings();drawArchitecture();drawSelectedNeighbors();
 }
 function drawCapacity(){
@@ -228,17 +201,6 @@ function drawCapacity(){
   c.reported_capacity_ratio==null?"Unknown":c.reported_capacity_ratio.toFixed(2)+":1",c.status]),$("capacity"));
  el("p","Capacity ratios compare width × reported rate on Active links, not measured throughput or congestion. Unknown rates keep the assessment tentative.",$("capacity"));
 }
-$("meta").textContent=(D.import_source||D.source)+" · "+(D.collected_at||"Capture time unknown")+" · "+D.coverage;
-for(const [name,value] of [["Switch GUIDs",D.nodes.filter(n=>n.kind==="Switch").length],
- ["Recognized hosts",new Set(D.nodes.filter(n=>n.host).map(n=>n.host.toLowerCase())).size],
- ["Links",D.links.length],["Findings",findings.length]]){
- const s=el("div",null,$("stats"));el("b",value,s);el("span",name,s);
-}
-const states=new Map();for(const p of D.ports)states.set(p.state,(states.get(p.state)||0)+1);
-$("state-summary").textContent="Reported ports: "+[...states].sort().map(([s,n])=>s+" "+n).join(" · ");
-const c=D.check_coverage;
-$("check-coverage").textContent=c?`Peer-pattern coverage: ${c.checked_hosts}/${c.recognized_hosts} recognized hosts checked; ${c.ungrouped_adapters} ungrouped adapters (${c.ambiguous_adapters} ambiguous). No reference or unobserved adapters can limit inference.`:
- "Peer-pattern coverage unknown for this snapshot.";
 function findingNodeIds(f){
  return [...new Set([f.node,...(f.nodes||[]),
   ...(f.observed||[]).flatMap(l=>[l.a.node,l.b.node])].filter(Boolean))];
@@ -304,6 +266,13 @@ function issueOwner(f){
  const g=host||involved.filter(g=>g.kind==="Switch").sort((a,b)=>groupLayer(a)-groupLayer(b)||compare(a.label,b.label))[0]||involved[0];
  return g?{id:g.id,label:g.label,g}:{id:"source:"+f.category,label:"Input evidence",g:null};
 }
+function issueConnection(f){
+ if(!['not-active','unobserved-peer-pattern','parallel-link-deficit','layer-link-outlier'].includes(f.status))return null;
+ const peers=[...new Set(findingNodeIds(f).map(n=>membership.get(n)).filter(Boolean))].map(id=>groups.get(id));
+ if(peers.length!==2||peers.some(g=>g.kind!=='Switch'))return null;
+ peers.sort((a,b)=>groupLayer(a)-groupLayer(b)||compare(a.label,b.label)||compare(a.id,b.id));
+ return {id:'connection:'+JSON.stringify(peers.map(g=>g.id)),label:peers.map(g=>g.label).join(' ↔ '),g:peers[0],peers};
+}
 function showFindings(start=0){
  const focus=groups.get(selected);
  const scoped=findings.filter(f=>findingInScope(f)&&groupFindingRelation(f)&&(!focus||findingTouchesGroup(f,focus)));
@@ -314,7 +283,7 @@ function showFindings(start=0){
   focus?"No reportable issue is associated with this device in the selected scope.":"No reportable issue in the selected scope.";
  const buckets=new Map();
  for(const f of filtered){
-  const owner=focus?{id:issueLabel(f),label:issueLabel(f),g:focus}:issueOwner(f);
+  const owner=issueConnection(f)||(focus?{id:issueLabel(f),label:issueLabel(f),g:focus}:issueOwner(f));
   if(!buckets.has(owner.id))buckets.set(owner.id,{...owner,items:[]});buckets.get(owner.id).items.push(f);
  }
  const entries=[...buckets.values()].sort((a,b)=>Number(b.items.some(f=>f.risk_level==='high'))-Number(a.items.some(f=>f.risk_level==='high'))||b.items.filter(f=>f.category==="observation").length-
@@ -325,7 +294,11 @@ function showFindings(start=0){
   el("strong",entry.label,box);
   if(reviewNodes.size)el("p",entry.items.some(f=>groupFindingRelation(f)==='direct')?"Directly related to selected devices":(switchGroupReview()?"Connected infrastructure · review in context":"Shared upstream infrastructure · may affect the selected group"),box).className="group-issue-relation";
   el("p",issueSummary(entry.items),box);
-  if(!focus&&entry.g){const inspect=el("button","Explore this device",box);inspect.onclick=()=>selectArchitectureSwitch(entry.g);}
+  if(entry.peers){
+   for(const peer of entry.peers.filter(g=>g.id!==focus?.id)){
+    const inspect=el("button","Explore "+peer.label,box);inspect.onclick=()=>selectArchitectureSwitch(peer);
+   }
+  }else if(!focus&&entry.g){const inspect=el("button","Explore this device",box);inspect.onclick=()=>selectArchitectureSwitch(entry.g);}
   const explanation=el("details",null,box);el("summary","Why this needs review",explanation);
   const diagrams=el("div",null,explanation);diagrams.className="review-diagrams";
   let loaded=false;
@@ -333,10 +306,6 @@ function showFindings(start=0){
   const raw=el("details",null,box);el("summary","Raw evidence",raw);
   raw.ontoggle=()=>{if(raw.open&&!raw.querySelector("pre"))el("pre",JSON.stringify(entry.items,null,2),raw);};
  }
-}
-function applySearch(){
- const g=groups.get(selected);
- showPorts(g?new Set(groupNodes(g).map(n=>n.id)):null,g?g.label+" · Source port records":"Source port search results");
 }
 const reviewCache=new Map(),issueCache=new Map(),neighborCache=new Map(),connectionCache=new Map();
 const briefName=g=>g.label.length>34?g.label.split('-').slice(-4).join('-'):g.label;
@@ -380,14 +349,8 @@ function reviewSwitch(g){
  const working=l=>l.active&&l.reciprocal&&!l.conflict;
  const upBad=up.filter(l=>!working(l)),downBad=down.filter(l=>!working(l));
  const upMissing=upGaps.reduce((n,g)=>n+g.count,0),downMissing=downGaps.reduce((n,g)=>n+g.count,0);
- const ids=new Set(groupNodes(g).map(n=>n.id));
- const assessments=(topology.capacity||[]).filter(c=>ids.has(c.node));
- const capacity=assessments.some(c=>['high','review'].includes(c.risk_level));
  const upRisk=upBad.length+upMissing+mappingUp.size,downRisk=downBad.length+downMissing+hostMappings.size+mappingDown.size;
- const downScope=currentView()==="host-leaf"&&layer===0||currentView()==="leaf-spine"&&layer===1||currentView()==="spine-core"&&layer===2;
- const scopeRisk=currentView()==="all"?upRisk+downRisk:downScope?downRisk:upRisk;
- const review={g,layer,up,down,upGaps,downGaps,hostMappings,upRisk,downRisk,risk:scopeRisk||(capacity?1:0),
-  score:scopeRisk+(downScope?downBad.length:upBad.length)};
+ const review={g,layer,up,down,upGaps,downGaps,hostMappings,upRisk,downRisk};
  reviewCache.set(g.id,review);return review;
 }
 function switchPortCounts(g){
@@ -674,9 +637,7 @@ function drawSelectedNeighbors(upStart=0,downStart=0,otherStart=0){
 }
 function showConnectionEvidence(review,direction,all=false){
  const g=review.g;
- const view=review.layer===0?(direction==="up"?"leaf-spine":"host-leaf"):
-  review.layer===1?(direction==="up"?"spine-core":"leaf-spine"):"all";
- $("connection-view").value=view;draw();openEvidence();
+ openEvidence();
  const up=direction==="up",links=up?review.up:review.down,gaps=up?review.upGaps:review.downGaps;
  const flagged=links.filter(l=>!l.active||!l.reciprocal||l.conflict||
   !up&&[l.a,l.b].some(e=>review.hostMappings.has(N.get(e.node).host?.toLowerCase()))||
@@ -707,14 +668,8 @@ function populateScopes(){
   const option=el("option",(c.unit||c.id)+" · "+c.nodes.length+" switch GUIDs",$("plane-filter"));option.value=c.id;
  }
 }
-$("search").oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(applySearch,180);};
 $("finding-filter").onchange=()=>showFindings();
 $("plane-filter").onchange=()=>{closeEvidence();draw();};
-$("chassis").onchange=()=>{topologyHistory.length=0;regroup();selected=null;closeEvidence();draw();};
-$("connection-view").onchange=()=>{topologyHistory.length=0;selected=null;closeEvidence();draw();};
-$("focus-switch").onchange=()=>{
- const g=groups.get($("focus-switch").value);if(g)selectArchitectureSwitch(g);else returnOverview();
-};
 $("architecture-back").onclick=navigateBack;
 $("architecture-overview").onclick=returnOverview;
 $("show-selected-ports").onclick=()=>{const g=groups.get(selected);if(g)showPorts(new Set(groupNodes(g).map(n=>n.id)),g.label+" · Source port records");};

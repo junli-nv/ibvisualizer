@@ -13,12 +13,12 @@ These rules record agreed product behavior. Check UI, CLI/help, examples and bot
 ## Interaction and scope
 
 1. Keep one main topology. Per-port issue diagrams supplement evidence, rather than adding a second global graph or redundant up/down sketch.
-2. Device groups use one name/GUID/Slurm input, one persistent selection and one clear action. Scope, Focus switch and raw-record search have distinct purposes and must not create another group state.
+2. Device groups use one name/GUID/Slurm input, one persistent selection and one clear action. Keep unit Scope separate from device selection. Browse cards and upper/lower connection evidence directly; do not add duplicate focus/detail-type selectors or an advanced-settings panel. Group structured switch units automatically while retaining per-unit evidence.
 3. Matching, checking and unchecking immediately update topology, counts and issues. No hidden matched-but-not-applied stage. Failed lists must not silently apply subsets; successful matching shows selected devices with an all-candidate option.
 4. Hosts, adapters and switches are selectable. Host-only groups include only their Host–Leaf links, excluding other hosts on the same Leaf.
 5. Explicit switch selection includes observed upper, lower, same-layer and unresolved neighbors. Center a single switch, support Core/Spine → Leaf → Host exploration and Back. Mixed selections include explicitly selected switch neighborhoods.
 6. Draw centered trapezoids from actual identified layers without empty Core placeholders. Hosts have no downlink section; unresolved switch roles are not known zero connections.
-7. Overview returns within the current Scope/group. Back restores position and display state. Scope changes clear old evidence and cancel delayed searches so stale results cannot overwrite a new selection.
+7. Overview returns within the current Scope/group. Back restores position and display state. Scope changes clear old evidence so stale results cannot overwrite a new selection.
 
 ## Identity, counts and assessment
 
@@ -27,6 +27,7 @@ These rules record agreed product behavior. Check UI, CLI/help, examples and bot
 - Diagram port counts describe displayed scope, not the entire switch. Shared-switch capacity uses complete port evidence for the selected units, not just selected-host demand.
 - Scope components/units are not verified fabric/rail identities. Never merge independent scans automatically. The same hosts can appear in multiple units with different record counts.
 - Overview/center colors assess devices; neighbor colors assess connections to the center. Unrelated whole-device capacity or other-link problems must not color healthy current connections red; retain separate device notes.
+- Potential issues groups switch-to-switch state, peer-gap, parallel-link and layer-link findings by both endpoint devices, including in focused views. Keep each finding once, retain unit evidence, and keep whole-device risks separate. Connection entries allow exploring either endpoint.
 - Active and reciprocal observations do not establish end-to-end reachability, traffic paths, correct intent or performance. Missing-peer references and peer/module patterns remain review clues.
 - Distinguish known roles, inference and state observations, without presenting observations as confirmed design. Down is not a fault by itself, unobserved is not absent, missing ports are not invented, and count/reported-capacity ratios are not measured throughput or congestion.
 
@@ -35,7 +36,7 @@ These rules record agreed product behavior. Check UI, CLI/help, examples and bot
 - Runtime uses Python 3.9+ standard library and bundled assets. Reuse existing selection, neighbor, risk and evidence paths; remove obsolete DOM references, styles and unreachable branches.
 - Cache only within the current draw context; invalidate on selection, Scope and grouping changes. Render source records on demand rather than repeatedly building hidden tables.
 - Do not discard data when simplifying the UI. HTML observation indices must reconstruct every record; embedded report data retains evidence and provenance without adding a user export workflow. Import time never replaces unknown capture time.
-- Source evidence is limited to the current device set and unit. All connection types can include other raw ports of shared switches; do not describe those as selected hosts' dedicated diagram links.
+- Source evidence is limited to the current device set and unit. Source records can include other raw ports of shared switches; do not describe those as selected hosts' dedicated diagram links.
 - CLI/help and UI remain English; README, PLAN and DEVELOPMENT stay synchronized in Chinese/English. Lead with offline use and provide a runnable example for manual roles. Do not add live collection, internal-data export options or workflows lacking an actual need.
 - Reports embed static code/data; upgrading code does not update old HTML. Regenerate reports and synthetic examples after UI changes and document that requirement.
 - Do not commit field reports, credentials, environments or browser binaries. Use ignored `reports/` for field acceptance and synthetic data only under `examples/`.

@@ -46,7 +46,7 @@ Role files are uncompressed JSON supplied only to `--roles`, not scan input. `--
   Leading zeros and multiple bracket groups are supported, up to 10,000 expanded names. Invalid, unknown or ambiguous input does not silently apply a partial list.
 - Matching and checkbox changes immediately update the overview and issues. Matching shows selected devices only.
   **List view → All devices** adds candidates; **Clear group filter** removes the group while retaining Scope.
-- Click cards to explore devices. **Focus switch** browses switches within the current scope; it is not another group selector.
+- Click cards to explore devices; use Back or the overview button to return.
   **Back** and breadcrumbs restore earlier positions. **Full overview / Group overview** returns to the overview of the current Scope/group.
   Clear the group and select all units in Scope to see the whole fabric.
 
@@ -80,20 +80,14 @@ Selection targets currently grouped devices; disable **Group switch units into p
 - Red means high-priority review, such as device capacity risk or a connection conflict; it does not mean measured congestion.
   Yellow marks other review items, including non-Active/unverified links, possible gaps or inferred mapping differences.
 - Other device-wide risks on a neighbor remain neutral notes, without coloring healthy connections red. Open the neighbor to inspect its device-wide issues.
-- **Potential issues** groups findings by device in the current overview and limits them to the device being explored.
+- **Potential issues** groups switch-to-switch connection findings by both endpoint names (Leaf ↔ Spine, for example), combining observed state warnings and pattern-based gaps for the same pair. Device-wide risks remain grouped by device. Exploring a device limits the list to its related items; either endpoint can be explored from a connection entry.
   **Why this needs review** lazily draws wiring or capacity diagrams: solid observations, dashed references/suggestions, unknown ports kept unknown.
   **Raw evidence** retains finding fields; click observed wires for source records.
 
 The neighbor list provides per-peer records and directional review actions. **View source port records** opens original port lines on demand.
-**Connection details** filters records and Focus switch candidates by Host ↔ Leaf, Leaf ↔ Spine or Spine ↔ Core; it does not remove layers from the main architecture.
-Clicking a device may choose a relevant detail type automatically. Port pages contain up to 100 records; all connection types include unresolved connections and unassigned Down ports.
-Source evidence is limited to the current device set/unit, and capacity details to the current group/unit.
-All connection types can still expose other raw ports of shared switches in scope; these are not selected hosts' dedicated diagram links.
-Host records that cannot be assigned to a unit are available in all-unit scope.
+Source records contain up to 100 rows per page, including unresolved connections and unassigned Down ports. Source evidence and capacity details are limited to the current device set and unit. Shared-switch source records can include other ports on that switch; these are not selected hosts' dedicated diagram links. Host records without a known unit are available only in the all-unit scope.
 
-**Collection info and advanced settings** contains provenance, whole-import statistics, check coverage and chassis grouping settings.
-**Search source port records** searches names, GUIDs or raw-record fragments for evidence; it does not select devices or parse Slurm lists.
-Whole-import statistics do not change with diagram selection and must not be confused with the current group counts.
+The page keeps one device-group selector and unit Scope. Open a neighbor's records or the upper/lower review actions for connection details. Switch units are grouped automatically from structured names; grouping remains inferred, and the original per-unit GUIDs and records remain available in source evidence. Import metadata and check coverage remain embedded in the report data and summarized by the CLI.
 
 ## Specify known switch roles when necessary
 
