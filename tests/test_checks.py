@@ -4,6 +4,18 @@ from ibvisualizer.parser import parse
 from ibvisualizer.checks import consistency, operational
 
 class CheckTests(unittest.TestCase):
+    def test_different_endpoint_states_do_not_split_an_observed_connection(self):
+        baseline = parse(fabric())
+        for state in ('Down', 'Initialize', 'Armed', 'NoChange', '?(5)'):
+            with self.subTest(state=state):
+                snapshot = parse(fabric().replace('Active/', state+'/', 1))
+                self.assertEqual(len(snapshot['links']), len(baseline['links']))
+                findings = operational(snapshot)
+                self.assertEqual(len(findings), 1)
+                link = findings[0]['observed'][0]
+                self.assertTrue(link['reciprocal'])
+                self.assertEqual({r['state'] for r in link['observations']}, {'Active', state})
+
     def test_rdma_swaps_are_checked_and_coverage_is_explicit(self):
         snapshot = parse(fabric(swapped=True).replace('HCA-1', 'rdma_0').replace('HCA-2', 'rdma_1'))
         self.assertEqual(len(consistency(snapshot)), 1)

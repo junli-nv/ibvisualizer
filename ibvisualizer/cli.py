@@ -40,11 +40,12 @@ Role file example: 2 Core, 3 Spine, 5 Leaf (switch-roles.json)
   Matching roles: examples/switch-roles.json (JSON only, not INI).
 
 This program reads local files only. It does not collect from the fabric,
-open a browser automatically, or overwrite existing reports.""")
+or open a browser automatically. Existing --html output is replaced after
+analysis. Input and role files cannot be used as output.""")
     p.add_argument("--input", type=Path, required=True, metavar="FILE",
                    help="saved iblinkinfo text, plain or compressed (gzip/bzip2/xz/ZIP/tar)")
     p.add_argument("--html", type=Path, required=True, metavar="REPORT",
-                   help="output HTML report; open it manually in a browser")
+                   help="output HTML report (replaces existing file); open it manually in a browser")
     p.add_argument("--roles", type=Path, metavar="FILE",
                    help="optional switch-role JSON file; format and GUID instructions below")
     return p
@@ -52,13 +53,15 @@ open a browser automatically, or overwrite existing reports.""")
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
-        if args.html.exists():
-            raise ValueError("Refusing to overwrite: " + str(args.html))
+        for option, source_path in (('--input', args.input), ('--roles', args.roles)):
+            if source_path is not None and (args.html.resolve() == source_path.resolve() or
+                    args.html.exists() and source_path.exists() and args.html.samefile(source_path)):
+                raise ValueError('--html must not overwrite ' + option + ': ' + str(source_path))
         text, source = read_input(args.input)
         if text.lstrip().startswith('{'):
             raise ValueError("--input requires iblinkinfo text; JSON files are only used by --roles")
         snapshot = parse(text, source)
-        snapshot['collected_at'] = None
+        snapshot.setdefault('collected_at', None)
         snapshot['imported_at'] = datetime.now(timezone.utc).isoformat()
         snapshot["checks"] = consistency(snapshot) + operational(snapshot)
         roles = None

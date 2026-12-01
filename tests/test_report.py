@@ -3,15 +3,33 @@ from contextlib import redirect_stderr, redirect_stdout
 from collections import Counter
 import io
 import json
+import os
 import shlex
 import tempfile
 import unittest
-from fixture import fabric
+from fixture import fabric, ibdiagnet
 from ibvisualizer.parser import parse
 from ibvisualizer.render import render
 from ibvisualizer.cli import main, parser
 
 class ReportTests(unittest.TestCase):
+    def test_ibdiagnet_cli_preserves_header_time_and_named_observations(self):
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()):
+            raw, out = Path(folder) / 'scan.iblinkinfo', Path(folder) / 'scan.html'
+            raw.write_text(ibdiagnet())
+            self.assertEqual(main(['--input', str(raw), '--html', str(out)]), 0)
+            d = json.loads(out.read_text().split('<script id="data" type="application/json">')[1].split('</script>')[0])
+            self.assertEqual(d['collected_at'], '2026-12-01T07:41:12+00:00')
+            self.assertNotEqual(d['collected_at'], d['imported_at'])
+            self.assertEqual(len(d['ports']), 16)
+            self.assertTrue(d['source_comments'])
+            records = d['ports'] + d['extra_observations']
+            for link in d['links']:
+                observed = [records[index] for index in link['observations']]
+                self.assertEqual(len(observed), 2)
+                self.assertEqual({(p['node'], p['port'], p.get('port_context')) for p in observed},
+                                 {(p['node'], p['port'], p.get('port_context')) for p in (link['a'], link['b'])})
+
     def test_compact_html_preserves_all_observation_evidence(self):
         # A changed duplicate port must retain its earlier observation too.
         snapshot = parse(fabric() + fabric().replace('106.25', '53.125'))
@@ -40,13 +58,39 @@ class ReportTests(unittest.TestCase):
         self.assertIn("\\u003c/script",html)
         self.assertNotIn("/*SCRIPT*/",html)
 
-    def test_cli_offline_export_and_refuse_overwrite(self):
-        with tempfile.TemporaryDirectory() as folder:
+    def test_cli_offline_export_replaces_existing_report(self):
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()):
             root=Path(folder);raw=root/"input.txt";out=root/"report.html"
             raw.write_text(fabric())
+            out.write_text('old report')
             self.assertEqual(main(["--input",str(raw),"--html",str(out)]),0)
             self.assertIn("IBVisualizer",out.read_text())
-            self.assertEqual(main(["--input",str(raw),"--html",str(raw)]),2)
+            previous = out.read_text()
+            raw.write_text(fabric(swapped=True))
+            self.assertEqual(main(["--input",str(raw),"--html",str(out)]),1)
+            self.assertNotEqual(out.read_text(), previous)
+            data = json.loads(out.read_text().split('<script id="data" type="application/json">')[1].split('</script>')[0])
+            self.assertTrue(any(f['status'] == 'suspected' for f in data['checks']))
+
+    def test_cli_does_not_overwrite_inputs_roles_or_their_aliases(self):
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            root = Path(folder); raw = root / 'input.txt'; roles = root / 'roles.json'
+            raw.write_text(fabric()); roles.write_text('{"roles":{}}')
+            for source in (raw, roles):
+                aliases = [source, root / (source.name + '.symlink'), root / (source.name + '.hardlink')]
+                aliases[1].symlink_to(source); os.link(source, aliases[2])
+                original = source.read_bytes()
+                for output in aliases:
+                    with self.subTest(source=source.name, output=output.name):
+                        self.assertEqual(main(['--input', str(raw), '--roles', str(roles), '--html', str(output)]), 2)
+                        self.assertEqual(source.read_bytes(), original)
+
+    def test_invalid_scan_preserves_existing_report(self):
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            raw, out = Path(folder) / 'bad.txt', Path(folder) / 'report.html'
+            raw.write_text('not an iblinkinfo scan'); out.write_text('keep existing report')
+            self.assertEqual(main(['--input', str(raw), '--html', str(out)]), 2)
+            self.assertEqual(out.read_text(), 'keep existing report')
 
     def test_help_examples_parse(self):
         p=parser()

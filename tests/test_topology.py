@@ -10,6 +10,7 @@ import unittest
 from ibvisualizer.cli import main
 from ibvisualizer.parser import parse
 from ibvisualizer.topology import infer
+from fixture import ibdiagnet_management
 
 
 def network(names, edges):
@@ -60,6 +61,82 @@ def sparse_two_sided(cx7=True):
 
 
 class TopologyTests(unittest.TestCase):
+    def test_fnm_management_is_preserved_but_not_counted_as_data_demand(self):
+        snapshot = parse(ibdiagnet_management())
+        original_links = list(snapshot['links'])
+        topology = infer(snapshot)
+        self.assertEqual(len(snapshot['ports']), 18)
+        self.assertEqual(len(snapshot['links']), 9)
+        self.assertEqual(len(topology['management_links']), 2)
+        self.assertEqual(topology['link_counts']['host'], 2)
+        for capacity in topology['capacity']:
+            self.assertEqual(capacity['active_uplink_ports'], 1)
+            self.assertEqual(capacity['active_downlink_ports'], 1)
+            self.assertEqual(capacity['management_ports'], 1)
+            self.assertEqual(capacity['reported_capacity_ratio'], 1)
+            self.assertEqual(capacity['risk_level'], 'none')
+        self.assertEqual(topology['findings'], [])
+        self.assertEqual(snapshot['links'], original_links)
+
+    def test_fnm_exclusion_does_not_hide_real_data_rate_oversubscription(self):
+        raw = '\n'.join(line.replace('1X 212.5', '2X 212.5')
+                        if '"ufm-data mlx5_0"' in line or line.startswith(' 0x0000000000000011') else line
+                        for line in ibdiagnet_management().splitlines())
+        topology = infer(parse(raw))
+        for capacity in topology['capacity']:
+            self.assertEqual(capacity['reported_capacity_ratio'], 2)
+            self.assertEqual(capacity['management_ports'], 1)
+            self.assertEqual(capacity['risk_level'], 'high')
+        self.assertEqual(sum(f['status'] == 'potential-oversubscription' for f in topology['findings']), 2)
+
+    def test_numeric_fnm_reference_requires_exact_supported_switch_model(self):
+        raw = ibdiagnet_management().replace('FNM1[', '145[')
+        snapshot = parse(raw)
+        topology = infer(snapshot)
+        self.assertEqual(len(topology['management_links']), 2)
+        self.assertTrue(all(e['basis'] == 'Q3400_RA-model-reference'
+                            for e in topology['management_evidence'].values()))
+        self.assertEqual(snapshot['issues'], [])
+        self.assertTrue(any(p['port'] == 145 for p in snapshot['ports']))
+        self.assertTrue(all(c['reported_capacity_ratio'] == 1 for c in topology['capacity']))
+        unknown = infer(parse(raw.replace('Q3400_RA', 'Q9999')))
+        self.assertNotIn('management_links', unknown)
+        self.assertTrue(all(c['reported_capacity_ratio'] == 1.5 for c in unknown['capacity']))
+        regular = infer(parse(ibdiagnet_management().replace('FNM1[', '32[').replace('Q3400_RA', 'MQM9700')))
+        self.assertNotIn('management_links', regular, 'ordinary data port 32 is not a dedicated FNM port even with a management-looking peer name')
+        self.assertTrue(all(c['active_downlink_ports'] == 2 for c in regular['capacity']))
+
+    def test_partial_hostless_leaf_uses_access_neighbors_not_hop_count(self):
+        text, ids = two_tier(removed=[('l0', 20, 'h0', 1), ('l0', 1, 's0', 1)])
+        snapshot = parse(text)
+        original_ports = [dict(p) for p in snapshot['ports']]
+        topology = infer(snapshot)
+        records = {n['node']: n for n in topology['switches']}
+        leaf = records[ids['l0']]
+        self.assertEqual(leaf['layer'], 0)
+        self.assertEqual(leaf['role_source'], 'inferred')
+        self.assertEqual(leaf['layer_alternatives'], [0, 2])
+        self.assertEqual(leaf['layer_support']['votes'], 3)
+        self.assertEqual(leaf['host_adapters'], 0)
+        self.assertIsNone(leaf['distance_parent'])
+        self.assertEqual(topology['components'][0]['layers'], [{'layer': 0, 'count': 4}, {'layer': 1, 'count': 4}])
+        self.assertTrue(any(f['status'] == 'unobserved-peer-pattern' for f in topology['findings']))
+        self.assertFalse(any(f['status'] in ('no-active-uplink', 'potential-oversubscription') for f in topology['findings']))
+        self.assertEqual(snapshot['ports'], original_ports)
+        manual = infer(snapshot, {ids['l0']: 'core'})
+        explicit = next(n for n in manual['switches'] if n['node'] == ids['l0'])
+        self.assertEqual(explicit['layer'], 2)
+        self.assertEqual(explicit['role_source'], 'specified')
+
+    def test_equal_access_neighbor_sets_remain_unresolved_instead_of_core(self):
+        text, ids = two_tier(removed=[('l0', 20, 'h0', 1)])
+        topology = infer(parse(text))
+        record = next(n for n in topology['switches'] if n['node'] == ids['l0'])
+        self.assertIsNone(record['layer'])
+        self.assertEqual(record['role'], 'unknown')
+        self.assertEqual(record['layer_alternatives'], [0, 2])
+        self.assertEqual(topology['unresolved_switches'], 1)
+
     def test_sparse_cx7_side_is_inferred_as_access_without_host_name(self):
         text, ids = sparse_two_sided()
         snapshot = parse(text)
@@ -151,6 +228,9 @@ class TopologyTests(unittest.TestCase):
         layers = {n['node']: n['layer'] for n in topology['switches']}
         self.assertTrue(all(layers[ids['l%d' % i]] == 0 for i in range(4)))
         self.assertTrue(all(layers[ids['s%d' % i]] == 1 for i in range(4)))
+        hints = {n['node']: n['name_role_hint'] for n in topology['switches']}
+        self.assertEqual(hints[ids['l0']], 'spine')
+        self.assertEqual(hints[ids['s0']], 'leaf')
         self.assertEqual(topology['findings'], [])
 
     def test_hostless_leaf_keeps_access_and_upper_tier_alternatives(self):

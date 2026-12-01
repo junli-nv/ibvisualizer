@@ -1,11 +1,13 @@
 """Peer-pattern and observed connection-state checks for one scan."""
 from collections import Counter, defaultdict
+from .parser import slot_sort_key, is_fabric_management_link
+from .states import link_ready, state_ready, evidence, differences, idle_unconnected
 
 def consistency(snapshot):
     nodes = {n["id"]: n for n in snapshot["nodes"]}
     hosts, groups = defaultdict(dict), defaultdict(list)
     for link in snapshot["links"]:
-        if not link["active"] or not link["reciprocal"] or link["conflict"]:
+        if not link_ready(link) or is_fabric_management_link(link, nodes):
             continue
         for left, right in ((link["a"], link["b"]), (link["b"], link["a"])):
             n, peer = nodes[left["node"]], nodes[right["node"]]
@@ -16,8 +18,8 @@ def consistency(snapshot):
     for host, slots in hosts.items():
         if any(len(values) != 1 for values in slots.values()):
             continue
-        pattern = tuple(sorted((slot, values[0][0]) for slot, values in slots.items()))
-        signature = tuple(sorted(slots))
+        pattern = tuple(sorted(((slot, values[0][0]) for slot, values in slots.items()), key=lambda v: slot_sort_key(v[0])))
+        signature = tuple(sorted(slots, key=slot_sort_key))
         switches = tuple(sorted({values[0][0] for values in slots.values()}))
         groups[(signature, switches)].append((host, pattern))
     coverage = dict(recognized_adapters=sum(bool(n.get('host')) for n in nodes.values()),
@@ -46,8 +48,35 @@ def consistency(snapshot):
 
 
 def operational(snapshot):
-    """Describe connected non-Active links without asserting a wiring fault."""
-    return [dict(category='observation', severity='warning', status='not-active',
-                 observed=[link],
-                 message='Reported peer connection is not Active; investigate link state, not proof of miswiring')
-            for link in snapshot['links'] if not link['active']]
+    """Interpret all saved state fields, preserving uncertainty and idle ports."""
+    findings, linked = [], set()
+    for link in snapshot['links']:
+        records = link['observations']
+        linked.update((r['node'], r['port'], r.get('port_context'), r['line']) for r in records)
+        if state_ready(records):
+            continue
+        notes = differences(records)
+        findings.append(dict(category='observation', severity='warning',
+            status='not-active' if not link['active'] else 'physical-state-review', observed=[link],
+            state_evidence=evidence(records), state_notes=notes,
+            message='Reported logical/physical port states require review; not a confirmed cable fault. ' + ' '.join(notes)))
+    unlinked = defaultdict(list)
+    for record in snapshot['ports'] + snapshot.get('extra_observations', []):
+        key = (record['node'], record['port'], record.get('port_context'), record['line'])
+        if key in linked:
+            continue
+        unlinked[key[:3]].append(record)
+    for records in unlinked.values():
+        notes = differences(records)
+        if all(idle_unconnected(r) for r in records) and not notes:
+            continue
+        record = records[0]
+        # No resolved link is invented, even if a state suggests a live port.
+        finding = dict(category='observation', severity='warning', status='port-state-review',
+                       node=record['node'], port=record['port'], state_evidence=evidence(records),
+                       state_notes=notes + ['No resolved peer connection; absence of a peer in this scan is not proof of a missing cable.'],
+                       message='Port state requires review; peer connection is unresolved in this scan')
+        if record.get('port_context'):
+            finding['port_context'] = record['port_context']
+        findings.append(finding)
+    return findings

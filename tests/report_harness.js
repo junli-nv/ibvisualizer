@@ -25,6 +25,27 @@ const namedCard=name=>devices().find(e=>e.attrs['aria-label']?.endsWith(' '+name
 const rows=()=>descendants(get('detail')).filter(e=>e.tag==='tbody').flatMap(e=>e.children);
 const text=e=>[e.textContent,...e.children.map(text)].join(' ');
 const architectureDevices=()=>descendants(get('architecture')).filter(e=>e.className?.split(' ').includes('architecture-device'));
+// Check combined findings, not only individual warning types. A connection can
+// be both non-Active and below the structural-peer parallel-link reference.
+run(`{
+ const entries=new Map();
+ for(const f of findings){
+  const c=issueConnection(f);if(!c)continue;
+  if(!entries.has(c.id))entries.set(c.id,{...c,items:[]});entries.get(c.id).items.push(f);
+ }
+ for(const entry of entries.values())for(const owner of [null,...entry.peers]){
+  const models=reviewModels(entry.items,owner),expected=new Set();
+  for(const f of entry.items){
+   for(const observed of f.observed||[])for(const l of D.links)if(l.a.node===observed.a.node&&l.b.node===observed.b.node||l.a.node===observed.b.node&&l.b.node===observed.a.node)expected.add(l.id);
+   if(['unobserved-peer-pattern','parallel-link-deficit'].includes(f.status))
+    for(const l of D.links)if(f.nodes.includes(l.a.node)&&f.nodes.includes(l.b.node))expected.add(l.id);
+  }
+  const actual=models.flatMap(m=>m.rows.flatMap(r=>r.actual.map(a=>a.link.id)));
+  if(new Set(models.map(m=>m.title)).size!==models.length)throw Error('Repeated connection unit option');
+  if(actual.length!==expected.size||new Set(actual).size!==actual.length||actual.some(id=>!expected.has(id)))
+   throw Error('Combined findings lost or duplicated observed links');
+ }
+}`);
 const assertFullSwitchNames=()=>{
  for(const card of architectureDevices().filter(e=>e.className.split(' ').includes('architecture-switch-device'))){
   const name=card.children.find(e=>e.className==='architecture-name');
@@ -41,8 +62,9 @@ assert.equal((html.match(/id="group-device-input"/g)||[]).length,1,'search and h
 assert(!html.includes('id="apply-group-review"'),'no second apply step');
 assert(!html.includes('id="group-device-search"')&&!html.includes('id="group-device-names"'));
 for(const id of ['advanced-view','search','chassis','meta','stats','state-summary','check-coverage','connection-view','focus-switch','simple-graph','selection-sketch','connectivity','reset','group-clear-draft','graph','hierarchy','expand-hosts','fit-graph','zoom-graph','show-nonactive','all-layers'])assert(!html.includes('id="'+id+'"'),'removed duplicate control '+id);
-const expectedLayers=['layers','navigation','group','switch-group'].includes(process.argv[3])?[2,1,0,-1]:
- ['simple','field','lateral','host-count','pair-issues','parallel','peer-gap','models'].includes(process.argv[3])||process.argv[3].startsWith('capacity-')?[1,0,-1]:[0,-1];
+const expectedLayers=process.argv[3]==='ambiguous-access'?[1,0,-1,-2]:
+ ['layers','navigation','group','switch-group'].includes(process.argv[3])?[2,1,0,-1]:
+ ['simple','field','lateral','host-count','pair-issues','parallel','peer-gap','models','ibdiagnet','state-review','partial-access','fnm-management'].includes(process.argv[3])||process.argv[3].startsWith('capacity-')?[1,0,-1]:[0,-1];
 assert.deepEqual(get('architecture').children.filter(e=>e.className==='architecture-tier').map(e=>e.attrs['data-layer']),expectedLayers);
 const widths=get('architecture').children.filter(e=>e.className==='architecture-tier'&&e.attrs['data-layer']!==-2).map(e=>Number.parseFloat(e.style.width));
 assert(widths.every((width,i)=>width>=60&&width<=100&&(!i||width>widths[i-1])),'tiers retain a wider trapezoid, increasing toward the bottom');
@@ -78,7 +100,88 @@ assert(run('reviewModels(findings,null).every(m=>m.rows.every(r=>(!r.gap||r.gap.
 run('drawReviewDiagrams(document.getElementById("review-test"),findings,null)');
 const reviewSelect=get('review-test').querySelector('select');
 for(const option of reviewSelect.children){reviewSelect.value=option.value;reviewSelect.onchange();assert(get('review-test').querySelector('svg'));}
-if(process.argv[3]==='models'){
+if(process.argv[3]==='fnm-management'){
+ assert.equal(run('managementLinks.size'),2);assert.equal(run('D.links.length'),9);
+ const leaf=namedCard('demo-leaf');assert(leaf);assert(!leaf.className.includes('high-risk'));
+ leaf.onclick();
+ assert.equal(run('switchPortCounts(groups.get(selected)).up'),2);
+ assert.equal(run('switchPortCounts(groups.get(selected)).down'),2);
+ assert.equal(run('switchPortCounts(groups.get(selected)).management'),2);
+ assert.match(text(get('selection-counts')),/2 FNM management ports \(excluded\)/);
+ assert.match(text(get('selected-neighbors')),/FNM management connections are excluded/);
+ assert.equal(run('[...focusNeighbors(groups.get(selected)).other.values()].flatMap(i=>i.links).length'),2);
+ assert.equal(run('[...focusNeighbors(groups.get(selected)).down.values()].some(i=>i.g.label==="controller")'),false);
+ get('show-selected-ports').onclick();
+ assert.match(text(get('capacity')),/Excluded FNM management ports/);
+ assert.match(text(get('capacity')),/within-reported-capacity/);
+ assert.match(text(get('detail')),/FNM1/,'raw management records remain available');
+ const other=descendants(get('selected-neighbors')).find(e=>e.className==='connection-review-action'&&e.attrs['data-direction']==='other');
+ other.onclick();assert.equal(rows().length,2);assert.match(text(get('detail')),/controller HCA-7/);
+}else if(['partial-access','ambiguous-access'].includes(process.argv[3])){
+ const card=namedCard('wrong-SPINE-0'),partial=process.argv[3]==='partial-access';
+ assert(card);assert.equal(card.attrs['data-layer'],partial?0:-2);
+ assert.match(text(card),partial?/Role inferred · alternative retained/:/Role unresolved · review layer evidence/);
+ assert(!architectureDevices().some(e=>e.attrs['data-layer']===2),'hop distance must not create a false Core row');
+ assert.match(card.title,/candidate layers 0 \/ 2/);
+ assert.match(text(card),/Name suggests Spine · source-name clue only/,'name hints prompt review without overriding structural evidence');
+ if(partial)assert.match(card.title,/support 3\/3/);
+ card.onclick();
+ const center=architectureDevices().find(e=>e.className.includes('selected'));
+ assert.match(text(center),partial?/Role inferred/:/Role unresolved/);
+ assert(!architectureDevices().some(e=>e.attrs['data-layer']===2));
+ assert.equal(run('(topology.capacity||[]).filter(c=>c.role==="spine").length'),0,'an ambiguous upper role cannot create top-Spine capacity risks');
+}else if(process.argv[3]==='ibdiagnet'){
+ assert.equal(run('D.ports.length'),16);assert.equal(run('D.links.length'),7);
+ assert.match(text(get('scan-source-note')),/2026-12-01T07:41:12\+00:00/);
+ assert.match(text(get('scan-source-note')),/Physical port\/cable mapping across units remains unverified/);
+ assert(!/NaN|Infinity/.test(text(get('switch-model-guide'))));
+ assert.match(text(get('switch-model-guide')),/sw1p1/);
+ assert.equal(run('reviewPortLabel("0x0000000000000001","sw37p1")'),'Q3400_RA · Port label sw37p1');
+ assert(run('comparePort("sw2p1","sw10p1")<0'));
+ assert.equal(run('hostConnections(groups.get("host:demo-01")).adapters.length'),1);
+ assert.equal(run('hostConnections(groups.get("host:demo-01")).links.length'),2);
+ for(const unit of ['U1','U2']){
+  run('document.getElementById("plane-filter").value=topology.components.find(c=>c.unit==="'+unit+'").id; draw();');
+  assert.equal(run('hostConnections(groups.get("host:demo-01")).links.length'),1);
+  run('showPorts(new Set(["0x0000000000000011"]),"Adapter source")');
+  assert.equal(rows().length,1,'same CA label must resolve only to the current unit record');
+  assert.match(text(rows()[0]),new RegExp('/'+unit));
+  assert.match(text(rows()[0]),/ibB3D0F0HCA0p1s3/);
+ }
+ run('document.getElementById("plane-filter").value=""; draw();showPorts(new Set(["0x0000000000000011"]),"All units")');
+ assert.equal(rows().length,2);
+ run('var labelLinks=D.links.filter(l=>[l.a.node,l.b.node].includes("0x0000000000000011")); var labelFinding={status:"not-active",observed:labelLinks}; var labelModels=reviewModels([labelFinding],groups.get("host:demo-01"));');
+ assert.equal(run('labelModels.reduce((n,m)=>n+m.rows.length,0)'),2);
+ for(let index=0;index<run('labelModels.length');index++){
+  get('review-test').replaceChildren();run('reviewWiring(document.getElementById("review-test"),labelModels['+index+'],labelModels['+index+'].rows)');
+  assert.match(text(get('review-test')),/Port label sw1p1/);
+ }
+}else if(process.argv[3]==='state-review'){
+ const guide=text(get('port-state-guide'));
+ for(const name of ['Down','Initialize','Armed','Active','Sleep','Polling','Disabled','PortConfigurationTraining','LinkUp','LinkErrorRecovery','PhyTest','Disabled by chassis manager','NoChange','Unknown / ?(n)'])assert(guide.includes(name));
+ run('var stateProblem=findings.find(f=>["not-active","physical-state-review"].includes(f.status));var stateOwner=groups.get(membership.get("0x0000000000000001"));');
+ for(const owner of ['null','stateOwner','groups.get(membership.get("0x0000000000000003"))']){
+  run('var stateModels=reviewModels([stateProblem],'+owner+');');
+  assert.equal(run('stateModels.length'),1);
+  assert.equal(run('stateModels[0].rows.flatMap(r=>r.actual).length'),2,'state review must include the healthy parallel connection');
+  assert.equal(run('reviewPairSummary(stateModels[0])[0].observed'),2);
+  assert.equal(run('reviewPairSummary(stateModels[0])[0].ready'),1);
+  run('drawReviewDiagrams(document.getElementById("review-test"),[stateProblem],'+owner+')');
+  assert.equal(get('review-test').querySelector('select').children.length,1);
+  const paths=descendants(get('review-test')).filter(e=>e.attrs.class==='review-wire');
+  assert.equal(paths.length,2);
+  assert.equal(paths.filter(p=>p.attrs.stroke==='#3c8c79').length,1);
+  assert.equal(paths.filter(p=>p.attrs.stroke==='#c08b29').length,1);
+  assert(!descendants(get('review-test')).some(e=>e.attrs.class==='review-candidate-wire'),'an observed non-ready connection must not become a missing candidate');
+  assert.match(text(get('review-test')),/What to verify/);
+  assert.match(text(get('review-test')),/Ready \(Active \/ LinkUp\)/);
+  assert(run('[...stateModels[0].stateEvidence.values()].every(r=>document.getElementById("review-test").children.length&&r.interpretation&&r.guidance)'));
+  for(const path of paths){path.onclick();assert.equal(rows().length,1);assert.match(text(rows()[0]),/LinkUp/);}
+ }
+ run('document.getElementById("plane-filter").value=topology.components.find(c=>c.unit==="U2").id;draw();');
+ assert(!run('findingInScope(stateProblem)'));
+ assert(!text(get('findings')).includes('physical-state concerns'));
+}else if(process.argv[3]==='models'){
  const guide=text(get('switch-model-guide'));
  assert.match(guide,/144 native 800 Gb\/s data ports over 72 OSFP cages/);
  assert.match(guide,/64 native 400 Gb\/s data ports over 32 OSFP cages/);
@@ -130,6 +233,19 @@ if(process.argv[3]==='models'){
    assert.equal(descendants(get('review-test')).filter(e=>e.attrs.class==='review-candidate-wire').length,1);
    assert.match(text(get('review-test')),/9–15 of 15/,'candidate rows do not inflate the observed pagination');
   }else assert(!text(get('review-test')).includes('0 results'),'candidate-only evidence must not show an empty observed result panel');
+  if(expected){
+   run('var mixedLink=countModel.rows[0].actual[0].link; mixedLink.active=false; mixedLink.observations.forEach(r=>r.state="Initialize"); var stateFinding={status:"not-active",observed:[mixedLink]};');
+   for(const order of ['[stateFinding,comparisonFinding]','[comparisonFinding,stateFinding]']){
+    run('var mixedModels=reviewModels('+order+','+owner+');');
+    assert.equal(run('mixedModels.length'),1,'one unit must combine observed state and peer-count issues');
+    assert.equal(run('mixedModels[0].rows.reduce((n,r)=>n+r.actual.length,0)'),expected,'the same observed link is drawn only once across findings');
+    assert.equal(run('mixedModels[0].comparisons.length'),1);
+    run('drawReviewDiagrams(document.getElementById("review-test"),'+order+','+owner+')');
+    assert.equal(get('review-test').querySelector('select').children.length,1,'no duplicate unit option');
+    assert.match(text(get('review-test')),/Initialize/,'state evidence survives merging');
+    assert.equal(descendants(get('review-test')).filter(e=>e.attrs.class==='review-candidate-wire').length,1);
+   }
+  }
  }
 }else if(process.argv[3]==='pair-issues'){
  const entries=()=>get('findings').children.filter(e=>e.className?.includes('issue-group'));
@@ -180,7 +296,7 @@ if(process.argv[3]==='models'){
  }else if(process.argv[3]==='connection-conflict'){
  namedCard('Leaf-1').onclick();
  const changed=namedCard('demo-03'),unchanged=namedCard('demo-01');
- assert(changed.className.includes('high-risk'));assert.match(text(changed),/unverified/);
+ assert(changed.className.includes('high-risk'));assert.match(text(changed),/state \/ evidence review/);
  assert(!unchanged.className.includes('review'));assert.equal(unchanged.attrs['data-connection-status'],'observed-active');
 }else if(process.argv[3]==='lateral'){
  const card=architectureDevices().find(e=>e.attrs['aria-label'].endsWith(' wrong-SPINE-0'));card.onclick();
@@ -196,7 +312,7 @@ if(process.argv[3]==='models'){
  hostToggle().onclick();namedCard('HGX082').onclick();
  const assertHost=(connections,connected,unready)=>{
   assert.match(text(get('selection-counts')),new RegExp('8 network adapters · '+connected+' with observed connections.*'+connections+' reported connection records'));
-  assert.match(text(get('selection-counts')),new RegExp(unready+' not Active / unverified'));
+  assert.match(text(get('selection-counts')),new RegExp(unready+' state / evidence review'));
   assert(!text(get('selection-counts')).includes('down'));assert(!html.includes('id="selection-sketch"'));
   const center=get('architecture').children.find(e=>e.attrs['data-position']==='center');assert.match(text(center),/8 adapters/);assert(!text(center).includes('↓'));
   assert.equal(get('selected-neighbors').children.length,1);
@@ -215,7 +331,7 @@ if(process.argv[3]==='models'){
  namedCard('wrong-SPINE-0').onclick();
  const missingPeer=namedCard('wrong-LEAF-0'),inactivePeer=namedCard('wrong-LEAF-1');
  assert(missingPeer.className.includes('review'));assert.match(text(missingPeer),/possible gaps/);
- assert(inactivePeer.className.includes('review'));assert.match(text(inactivePeer),/not Active/);
+ assert(inactivePeer.className.includes('review'));assert.match(text(inactivePeer),/state \/ evidence review/);
  assert(!get('evidence-panel').open,'choosing a switch must not expose full port tables');
  const action=direction=>descendants(get('selected-neighbors')).find(e=>e.className==='connection-review-action'&&e.attrs['data-direction']===direction);
  assert.match(text(action('up')),/flagged connections \(2\)/);
@@ -393,7 +509,7 @@ if(process.argv[3]==='models'){
  assert.equal(run('reviewSeedIds.size'),58);get('clear-group-review').onclick();assert.equal(run('reviewNodes.size'),0);assert.equal(get('group-list-view').value,'all');assert.equal(run('reviewNodes.size'),0);get('group-review').open=false;
  get('group-review').open=true;get('group-review').ontoggle();get('group-device-input').value='HGX082';get('group-select-names').onclick();
  hostToggle().onclick();assert.equal(hostCards().length,1);assert(!descendants(get('architecture')).some(e=>e.tag==='input'));
- namedCard('HGX082').onclick();assert.match(text(get('selection-counts')),/8 network adapters.*29 reported connection records \(28 Active, 1 not Active/);
+ namedCard('HGX082').onclick();assert.match(text(get('selection-counts')),/8 network adapters.*29 reported connection records \(28 ready, 1 state \/ evidence review/);
  assert(!text(get('selection-counts')).includes('down'));assert(!html.includes('id="selection-sketch"'));
  assert.equal(descendants(get('host-adapters')).filter(e=>e.tag==='tbody').flatMap(e=>e.children).length,8);
  const rdma7=descendants(get('host-adapters')).find(e=>e.tag==='tr'&&text(e).includes('rdma_7'));assert(rdma7);assert.match(text(rdma7),/Initialize/);assert.equal((text(rdma7).match(/Not observed/g)||[]).length,3);

@@ -11,13 +11,27 @@ import tempfile
 import unittest
 import zipfile
 
-from fixture import fabric
+from fixture import fabric, ibdiagnet
 from ibvisualizer.cli import main
 from ibvisualizer.input import read_input
 from ibvisualizer.parser import parse
 
 
 class InputTests(unittest.TestCase):
+    def test_archive_selects_ibdiagnet_iblinkinfo_without_guessing_other_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'ibdiagnet.zip'
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.writestr('ibdiagnet2/ibdiagnet2.iblinkinfo', ibdiagnet())
+                archive.writestr('ibdiagnet2/ibdiagnet2.csv', 'other evidence')
+            text, source = read_input(path)
+            self.assertEqual(len(parse(text)['ports']), 16)
+            self.assertTrue(source.endswith('!ibdiagnet2/ibdiagnet2.iblinkinfo'))
+            with zipfile.ZipFile(path, 'a') as archive:
+                archive.writestr('other.iblinkinfo', ibdiagnet())
+            with self.assertRaisesRegex(ValueError, 'exactly one'):
+                read_input(path)
+
     def test_stream_compression_detected_by_content_and_bom(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'scan.data'

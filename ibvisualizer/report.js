@@ -5,14 +5,19 @@ for(const link of D.links)link.observations=link.observations.map(r=>typeof r===
 const $=id=>document.getElementById(id);
 const N=new Map(D.nodes.map(n=>[n.id,n]));
 const compare=(a,b)=>a.localeCompare(b,undefined,{numeric:true});
+const comparePort=(a,b)=>a==null?(b==null?0:1):b==null?-1:compare(String(a),String(b));
 const label=n=>n.description.replace(/^MF0;/,"");
-const endpointKey=e=>e.node+":"+e.port;
+function recordReady(r){return String(r.state).toLowerCase()==='active'&&String(r.physical_state).replace(/[\s_-]+/g,'').toLowerCase()==='linkup';}
+function linkReady(l){return l.active&&l.reciprocal&&!l.conflict&&(l.state_ready??(l.observations.length>0&&l.observations.every(recordReady)));}
+const endpointKey=e=>e.node+":"+e.port+(e.port_context?'@'+e.port_context:'');
 const topology=D.topology||{switches:[],chassis:[],components:[],findings:[]};
+const managementLinks=new Set(topology.management_links||[]);
+const isManagementLink=link=>managementLinks.has(link.id);
 const T=new Map(topology.switches.map(n=>[n.node,n]));
 const chassis=new Map(topology.chassis.map(c=>[c.id,c]));
 const groups=new Map(),membership=new Map(),portsByNode=new Map(),linksByPort=new Map();
 for(const n of D.nodes)portsByNode.set(n.id,[]);
-for(const p of D.ports)portsByNode.get(p.node).push(p);
+for(const p of observations)portsByNode.get(p.node).push(p);
 for(const l of D.links){
  for(const e of [l.a,l.b]){
   const k=endpointKey(e);if(!linksByPort.has(k))linksByPort.set(k,[]);linksByPort.get(k).push(l);
@@ -96,7 +101,7 @@ function pager(parent,total,start,size,change){
 }
 function showPorts(ids,title){
  $("detail-title").textContent=title;
- const ports=(ids?[...ids].flatMap(id=>portsByNode.get(id)||[]):D.ports).filter(p=>!reviewNodes.size||reviewGroupIds.has(membership.get(p.node)));
+ const ports=(ids?[...ids].flatMap(id=>portsByNode.get(id)||[]):observations).filter(p=>!reviewNodes.size||reviewGroupIds.has(membership.get(p.node)));
  showRows(ports.filter(p=>portInScope(p)));
 }
 function showRows(ports,start=0){
@@ -106,7 +111,7 @@ function showRows(ports,start=0){
  const page=ports.slice(start,start+PORT_PAGE);
  for(const p of page){
   const button=el("button",p.port+" · "+p.state,$("portmap"));
-  button.className=p.state==="Active"?"":"down";
+  button.className=recordReady(p)?"":"down";
   button.title=N.get(p.node).description+" / "+p.port;
   button.onclick=()=>showRows([p]);
  }
@@ -195,11 +200,12 @@ function drawCapacity(){
  const rows=all.filter(c=>(!currentPlane()||T.get(c.node)?.component===currentPlane())&&groupInReview(groups.get(membership.get(c.node)))&&(ids?ids.has(c.node):["high","review"].includes(c.risk_level)));
  if(!rows.length)return;
  el("h3",g?"Switch up / down capacity by module":"Potential switch capacity bottlenecks",$("capacity"));
- table(["Switch / module","Observed uplinks","Observed downlinks","Active uplinks","Active downlinks","Port-count ratio","Reported capacity ratio","Assessment"],rows.map(c=>[
+ table(["Switch / module","Observed data uplinks","Observed data downlinks","Ready data uplinks","Ready data downlinks","Excluded FNM management ports","Port-count ratio","Reported capacity ratio","Assessment"],rows.map(c=>[
   N.get(c.node).description,c.uplink_ports,c.downlink_ports,c.active_uplink_ports,c.active_downlink_ports,
+  c.management_ports||0,
   c.active_port_ratio===null?"Unknown":c.active_port_ratio.toFixed(2)+":1",
   c.reported_capacity_ratio==null?"Unknown":c.reported_capacity_ratio.toFixed(2)+":1",c.status]),$("capacity"));
- el("p","Capacity ratios compare width × reported rate on Active links, not measured throughput or congestion. Unknown rates keep the assessment tentative.",$("capacity"));
+ el("p","Capacity ratios compare width × reported rate on ready data links: Active / LinkUp at both ends, reciprocal and conflict-free. This is not measured throughput or congestion. FNM management connections are counted separately and excluded, using reported labels or the Q3400_RA port-145 model reference. Unknown rates keep the assessment tentative.",$("capacity"));
 }
 function findingNodeIds(f){
  return [...new Set([f.node,...(f.nodes||[]),
@@ -229,11 +235,11 @@ function issuesFor(g){
  return issueCache.get(g.id);
 }
 function issueLabel(f){
- const labels={"not-active":"connections seen but not Active","unobserved-peer-pattern":"possible missing connections",
+ const labels={"not-active":"connections seen but not Active","physical-state-review":"connections with physical-state concerns","port-state-review":"ports with unresolved state evidence","unobserved-peer-pattern":"possible missing connections",
   "parallel-link-deficit":"parallel-link count discrepancies","suspected":"host mappings to review",
   "host-neighborhood-outlier":"host mappings to review","downlink-port-excess":"units with more down ports than up ports",
   "potential-oversubscription":"units with potential capacity bottlenecks",
-  "no-active-uplink":"units with no Active up connection","module-port-pattern-outlier":"port mappings to review",
+  "no-active-uplink":"units with no ready up connection","module-port-pattern-outlier":"port mappings to review",
   "layer-link-outlier":"connections outside the inferred layer pattern","host-on-upper-tier":"host connections to an upper tier",
   "ambiguous-host":"device names with uncertain identity"};
  return labels[f.status]||"evidence records to review";
@@ -246,9 +252,9 @@ function issueSummary(items){
 function reviewReason(g){return reviewReasonFor(issuesFor(g));}
 function reviewReasonFor(source){
  const counts=new Map();
- const short={"not-active":"not Active","unobserved-peer-pattern":"possible gaps","parallel-link-deficit":"parallel-link warnings",
+ const short={"not-active":"not Active","physical-state-review":"physical state to review","port-state-review":"port state to review","unobserved-peer-pattern":"possible gaps","parallel-link-deficit":"parallel-link warnings",
   "suspected":"host mappings to review","host-neighborhood-outlier":"host mappings to review","downlink-port-excess":"port-count warnings",
-  "no-active-uplink":"units without Active up links","module-port-pattern-outlier":"port mappings to review",
+  "no-active-uplink":"units without ready up links","module-port-pattern-outlier":"port mappings to review",
   "layer-link-outlier":"unusual layer connections","host-on-upper-tier":"unusual host connections","ambiguous-host":"identity questions"};
  short['potential-oversubscription']='unit capacity bottleneck risks';
  const items=[...source].sort((a,b)=>Number(b.risk_level==='high')-Number(a.risk_level==='high'));
@@ -268,7 +274,7 @@ function issueOwner(f){
  return g?{id:g.id,label:g.label,g}:{id:"source:"+f.category,label:"Input evidence",g:null};
 }
 function issueConnection(f){
- if(!['not-active','unobserved-peer-pattern','parallel-link-deficit','layer-link-outlier'].includes(f.status))return null;
+ if(!['not-active','physical-state-review','unobserved-peer-pattern','parallel-link-deficit','layer-link-outlier'].includes(f.status))return null;
  const peers=[...new Set(findingNodeIds(f).map(n=>membership.get(n)).filter(Boolean))].map(id=>groups.get(id));
  if(peers.length!==2||peers.some(g=>g.kind!=='Switch'))return null;
  peers.sort((a,b)=>groupLayer(a)-groupLayer(b)||compare(a.label,b.label)||compare(a.id,b.id));
@@ -312,11 +318,12 @@ const reviewCache=new Map(),issueCache=new Map(),neighborCache=new Map(),connect
 const briefName=g=>g.label.length>34?g.label.split('-').slice(-4).join('-'):g.label;
 function reviewSwitch(g){
  if(reviewCache.has(g.id))return reviewCache.get(g.id);
- const layer=groupLayer(g),up=[],down=[],upGaps=[],downGaps=[],mappingUp=new Set(),mappingDown=new Set();
+ const layer=groupLayer(g),up=[],down=[],management=[],upGaps=[],downGaps=[],mappingUp=new Set(),mappingDown=new Set();
  for(const peerId of neighbors.get(g.id)||[]){
   const bundle=bundles.get(JSON.stringify([g.id,peerId].sort()));
   for(const link of bundle?.links||[]){
    if(!linkInScope(link))continue;
+   if(isManagementLink(link)){management.push(link);continue;}
    const local=membership.get(link.a.node)===g.id?link.a:link.b,peer=local===link.a?link.b:link.a;
    if(N.get(peer.node).internal)continue;
    if(g.kind!=="Switch"&&N.get(peer.node).kind==="Switch"){up.push(link);continue;}
@@ -347,17 +354,35 @@ function reviewSwitch(g){
     (!currentPlane()||T.get(a.switch)?.component===currentPlane())))hostMappings.add(f.host);
   }
  }
- const working=l=>l.active&&l.reciprocal&&!l.conflict;
+ const working=l=>linkReady(l);
  const upBad=up.filter(l=>!working(l)),downBad=down.filter(l=>!working(l));
  const upMissing=upGaps.reduce((n,g)=>n+g.count,0),downMissing=downGaps.reduce((n,g)=>n+g.count,0);
  const upRisk=upBad.length+upMissing+mappingUp.size,downRisk=downBad.length+downMissing+hostMappings.size+mappingDown.size;
- const review={g,layer,up,down,upGaps,downGaps,hostMappings,upRisk,downRisk};
+ const review={g,layer,up,down,management,upGaps,downGaps,hostMappings,upRisk,downRisk};
  reviewCache.set(g.id,review);return review;
 }
 function switchPortCounts(g){
  const r=reviewSwitch(g);
  const localPorts=links=>new Set(links.map(l=>endpointKey(membership.get(l.a.node)===g.id?l.a:l.b))).size;
- return {up:localPorts(r.up),down:localPorts(r.down),review:r};
+ return {up:localPorts(r.up),down:localPorts(r.down),management:localPorts(r.management),review:r};
+}
+function appendSwitchRoleEvidence(parent,g){
+ if(g.kind!=='Switch')return;
+ const records=groupNodes(g).map(n=>T.get(n.id)).filter(Boolean);
+ parent.title+='\n'+records.map(r=>(r.unit||r.node)+': '+r.role_source+' · '+r.basis+
+  (r.layer_support?' · support '+r.layer_support.votes+'/'+r.layer_support.total:'')+
+  (r.layer_alternatives.length?' · candidate layers '+r.layer_alternatives.join(' / '):'')).join('\n');
+ const roleLayers={leaf:0,spine:1,core:2};
+ const conflicts=records.filter(r=>r.name_role_hint&&r.layer!==roleLayers[r.name_role_hint]);
+ if(conflicts.length){
+  const hints=[...new Set(conflicts.map(r=>r.name_role_hint))].map(s=>s[0].toUpperCase()+s.slice(1));
+  el('span','Name suggests '+hints.join(' / ')+' · source-name clue only',parent).className='architecture-role-evidence';
+  parent.title+='\nSource name and structural role differ; verify naming/design. Name hints do not override evidence or specified roles.';
+ }
+ if(records.some(r=>r.layer_alternatives.length)){
+  const unresolved=records.some(r=>r.layer==null);
+  el('span',unresolved?'Role unresolved · review layer evidence':'Role inferred · alternative retained',parent).className='architecture-role-evidence';
+ }
 }
 function sizeArchitecture(root){
  const rows=[...root.children].filter(row=>row.className==="architecture-tier");
@@ -397,6 +422,7 @@ function drawArchitecture(){
    button.title=g.label+"\n"+groupNodes(g).map(n=>n.id).join("\n")+"\n"+(layer===-2?"Role unresolved":"Observed up ports: "+c.up+"; down ports: "+c.down);
    el("span",g.label,button).className="architecture-name";
    appendSwitchModel(button,g);
+   appendSwitchRoleEvidence(button,g);
    el("span",layer===-2?"↑ ?     ↓ ?":"↑ "+c.up+"     ↓ "+c.down,button).className="architecture-ports";
    if(reason){el("span",reason,button).className="architecture-review-reason";button.title+=(high?"\nHigh-priority potential capacity bottleneck: ":"\nReview suggested, not confirmed fault: ")+reason;}
    button.onclick=()=>selectArchitectureSwitch(g);
@@ -482,8 +508,8 @@ function focusNeighbors(g){
   if(g.kind!=="Switch"&&peer.kind==="Switch")return "up";
   return layer===-2||peerLayer===-2||peerLayer===layer?"other":peerLayer>layer?"up":"down";
  };
- const entry=peer=>{
-  const row=result[direction(peer)];
+ const entry=(peer,link=null)=>{
+  const row=result[link&&isManagementLink(link)?'other':direction(peer)];
   if(!row.has(peer.id))row.set(peer.id,{g:peer,links:[],missing:0});
   return row.get(peer.id);
  };
@@ -495,7 +521,7 @@ function focusNeighbors(g){
    if(!linkInScope(link))continue;
    const a=T.get(link.a.node),b=T.get(link.b.node);
    if(a?.chassis&&a.chassis===b?.chassis&&a.layer===b.layer)continue;
-   entry(peer).links.push(link);
+   entry(peer,link).links.push(link);
   }
  }
  const r=reviewSwitch(g);
@@ -521,9 +547,9 @@ function connectionReview(focus,item){
   return false;
  };
  const items=findings.filter(f=>findingInScope(f)&&groupFindingRelation(f)&&matches(f));
- const bad=item.links.filter(l=>!l.active||!l.reciprocal||l.conflict).length;
+ const bad=item.links.filter(l=>!linkReady(l)).length;
  const other=items.filter(f=>f.category!=='observation'&&!['unobserved-peer-pattern','parallel-link-deficit'].includes(f.status));
- const parts=[bad?bad+' not Active / unverified':'',item.missing?item.missing+' possible gaps':'',reviewReasonFor(other)].filter(Boolean);
+ const parts=[bad?bad+' state / evidence review':'',item.missing?item.missing+' possible gaps':'',reviewReasonFor(other)].filter(Boolean);
  const high=items.some(f=>f.severity==='error'||f.risk_level==='high')||item.links.some(l=>l.conflict);
  const reason=parts.join(' · ')||(!item.links.length?'Connection state unknown':'');
  const result={items,reason,high,status:reason?'review':'observed-active'};connectionCache.set(cacheKey,result);return result;
@@ -554,6 +580,7 @@ function drawFocusedArchitecture(g){
   button.title=peer.label+"\n"+groupNodes(peer).map(n=>n.id).join("\n")+(center?"\nSelected device":"\nClick to explore this device's own connections");
   el("span",peer.label,button).className="architecture-name";
   appendSwitchModel(button,peer);
+  appendSwitchRoleEvidence(button,peer);
   el("span",peer.kind!=="Switch"?hostCardLabel(peer):groupLayer(peer)===-2?"↑ ?     ↓ ?":"↑ "+c.up+"     ↓ "+c.down,button).className="architecture-ports";
   if(!center){
    const ports=new Set(item.links.map(l=>endpointKey(membership.get(l.a.node)===peer.id?l.a:l.b))).size;
@@ -561,7 +588,7 @@ function drawFocusedArchitecture(g){
   }
   if(reason){el("span",reason,button).className="architecture-review-reason";button.title+=(center?(high?"\nHigh-priority device risk: ":"\nDevice review: "):(high?"\nHigh-priority connection review: ":"\nConnection review: "))+reason;}
   if(connection){
-   if(!reason)el("span","Connections here: Active, both ends observed",button).className="architecture-connection-ok";
+   if(!reason)el("span","Connections here: Active / LinkUp, both ends observed",button).className="architecture-connection-ok";
    const elsewhere=issuesFor(peer).filter(f=>!connection.items.includes(f));
    if(elsewhere.length){
     const deviceHigh=elsewhere.some(f=>f.risk_level==='high');
@@ -608,30 +635,31 @@ function drawSelectedNeighbors(upStart=0,downStart=0,otherStart=0){
  const counts=switchPortCounts(g),r=counts.review,near=focusNeighbors(g);
  $("selection-title").textContent=g.label;
  const isHost=g.kind!=="Switch",host=isHost?hostConnections(g):null;
- $("selection-counts").textContent=isHost?host.adapters.length+" network adapters · "+host.connected+" with observed connections in scope · "+host.peers+" connected switches. "+host.links.length+" reported connection records ("+host.active+" Active, "+host.unready+" not Active / unverified).":
-  "↑ "+counts.up+" observed up ports · ↓ "+counts.down+" observed down ports. Select a neighbor for exact connections.";
+ $("selection-counts").textContent=isHost?host.adapters.length+" network adapters · "+host.connected+" with observed connections in scope · "+host.peers+" connected switches. "+host.links.length+" reported connection records ("+host.active+" ready, "+host.unready+" state / evidence review).":
+  "↑ "+counts.up+" observed up ports · ↓ "+counts.down+" observed down ports"+(counts.management?" · "+counts.management+" FNM management ports (excluded)":"")+". Select a neighbor for exact connections.";
  if(isHost)drawHostAdapters(g,host);
  const columns=$("selected-neighbors");columns.className="neighbor-columns"+(isHost?" host-neighbors":"");
  const column=(direction,start)=>{
   const up=direction==="up",other=direction==="other";
-  const items=[...near[direction].values()].sort((a,b)=>(b.missing+b.links.filter(l=>!l.active||!l.reciprocal||l.conflict).length)-
-   (a.missing+a.links.filter(l=>!l.active||!l.reciprocal||l.conflict).length)||compare(a.g.label,b.g.label));
+  const items=[...near[direction].values()].sort((a,b)=>(b.missing+b.links.filter(l=>!linkReady(l)).length)-
+   (a.missing+a.links.filter(l=>!linkReady(l)).length)||compare(a.g.label,b.g.label));
   if(!items.length)return;
   const links=items.flatMap(item=>item.links);
   const container=el("div",null,columns);container.className="neighbor-column"+(other?" other-neighbors":"");
   const observed=items.filter(item=>item.links.length).length,suggested=items.length-observed;
-  el("h3",(other?"Other / same-layer connections":isHost?"Connected Leaf / switches":reviewNodes.size?(up?"↑ Shared upstream connections":groupLayer(g)===0?(switchGroupReview()?"↓ Connected-host connections":"↓ Selected-host connections"):"↓ Shared downstream connections"):up?"↑ Up connections":"↓ Down connections")+" · "+observed+" observed devices"+(suggested?" · "+suggested+" suggested peers":""),container);
+  el("h3",(other?"Other / same-layer / management connections":isHost?"Connected Leaf / switches":reviewNodes.size?(up?"↑ Shared upstream connections":groupLayer(g)===0?(switchGroupReview()?"↓ Connected-host connections":"↓ Selected-host connections"):"↓ Shared downstream connections"):up?"↑ Up connections":"↓ Down connections")+" · "+observed+" observed devices"+(suggested?" · "+suggested+" suggested peers":""),container);
+  if(links.some(isManagementLink))el('p','FNM management connections are excluded from data up/down counts and capacity assessment.',container).className='note';
   const risk=other?items.filter(item=>connectionReview(g,item).reason).length:up?r.upRisk:r.downRisk;
   const inspect=el("button",risk?"Review flagged connections ("+risk+")":"View connections ("+links.length+")",container);
   inspect.className="connection-review-action";inspect.setAttribute("data-direction",direction);inspect.onclick=()=>{if(other){$("detail-title").textContent="Other connections · "+g.label;showLinks(links);}else showConnectionEvidence(r,direction);};
   pager(container,items.length,start,12,offset=>drawSelectedNeighbors(up?offset:upStart,!up&&!other?offset:downStart,other?offset:otherStart));
   const cards=el("div",null,container);cards.className="neighbor-cards";
   for(const item of items.slice(start,start+12)){
-   const peer=item.g,bad=item.links.filter(l=>!l.active||!l.reciprocal||l.conflict).length,assessment=connectionReview(g,item);
+   const peer=item.g,bad=item.links.filter(l=>!linkReady(l)).length,assessment=connectionReview(g,item);
    const button=el("button",peer.label,cards);button.className="neighbor-card"+(assessment.reason?" review":"")+(assessment.high?" high-risk":"");
    button.setAttribute("data-peer",peer.id);
    const ports=new Set(item.links.map(l=>endpointKey(membership.get(l.a.node)===g.id?l.a:l.b))).size;
-   el("span",(isHost?new Set(item.links.map(l=>membership.get(l.a.node)===g.id?l.a.node:l.b.node)).size+" adapters · "+item.links.length+" reported connections":ports+" observed ports")+(bad?" · "+bad+" not Active / unverified":"")+(item.missing?" · "+item.missing+" possible gaps":""),button);
+   el("span",(isHost?new Set(item.links.map(l=>membership.get(l.a.node)===g.id?l.a.node:l.b.node)).size+" adapters · "+item.links.length+" reported connections":ports+" observed ports")+(bad?" · "+bad+" state / evidence review":"")+(item.missing?" · "+item.missing+" possible gaps":""),button);
    button.onclick=()=>{
     $("detail-title").textContent=g.label+" ↔ "+peer.label;showLinks(item.links);
     if(item.missing)el("p",item.missing+" additional connections are suggested by peer patterns; missing port numbers are unknown.",$("detail"));
@@ -644,7 +672,7 @@ function showConnectionEvidence(review,direction,all=false){
  const g=review.g;
  openEvidence();
  const up=direction==="up",links=up?review.up:review.down,gaps=up?review.upGaps:review.downGaps;
- const flagged=links.filter(l=>!l.active||!l.reciprocal||l.conflict||
+ const flagged=links.filter(l=>!linkReady(l)||
   !up&&[l.a,l.b].some(e=>review.hostMappings.has(N.get(e.node).host?.toLowerCase()))||
   (topology.findings||[]).some(f=>f.status==="module-port-pattern-outlier"&&f.observed.some(o=>o.id===l.id)));
  const problems=(up?review.upRisk:review.downRisk)>0;
@@ -680,5 +708,15 @@ $("plane-filter").onchange=()=>{closeEvidence();draw();};
 $("architecture-back").onclick=navigateBack;
 $("architecture-overview").onclick=returnOverview;
 $("show-selected-ports").onclick=()=>{const g=groups.get(selected);if(g)showPorts(new Set(groupNodes(g).map(n=>n.id)),g.label+" · Source port records");};
-populateScopes();initializeGroupReview();drawSwitchModelGuide();
+const sourceNotes=[];
+if(D.collected_at)sourceNotes.push('Capture started (source header): '+D.collected_at+'; per-port observation times are unknown.');
+if(D.ports.some(p=>p.port_context))sourceNotes.push('Repeated adapter port labels retain separate peer-unit records. Physical port/cable mapping across units remains unverified.');
+if(Object.values(topology.management_evidence||{}).some(e=>e.basis==='Q3400_RA-model-reference'))sourceNotes.push('FNM classification uses the verified Q3400_RA port-145 model reference; this numeric-only source does not report the FNM label directly.');
+$('scan-source-note').textContent=sourceNotes.join(' ');$('scan-source-note').hidden=!sourceNotes.length;
+function drawStateGuide(){
+ const root=$('port-state-guide');
+ el('p','Logical and physical fields describe different layers. Ready means Active / LinkUp with reciprocal, conflict-free evidence. Unknown and NoChange do not establish a current state. Idle Down ports alone are not faults. A snapshot cannot establish persistence, transition order or a root cause.',root).className='note';
+ table(['Field','Reported state','Interpretation','What to verify'],(D.state_reference||[]).map(r=>[r.kind,r.name,r.interpretation,r.guidance]),root);
+}
+populateScopes();initializeGroupReview();drawSwitchModelGuide();drawStateGuide();
 draw();

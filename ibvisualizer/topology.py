@@ -6,9 +6,18 @@ from collections import Counter, defaultdict, deque
 from itertools import combinations
 import re
 import math
-from .parser import guid
+from .parser import guid, slot_sort_key, is_fabric_management_link, fabric_management_evidence
+from .states import link_ready
 
 UNIT = re.compile(r'^(.+:[^/]+)/([Uu]\d+)$')
+NAME_ROLE = re.compile(r'(?:^|[-_;\s])(leaf|spine|core)(?=$|[-_:.\d\s])', re.I)
+
+
+def _name_role_hint(description):
+    # A source-name clue is retained separately; it never votes on layers.
+    name = description.rsplit(':', 1)[0]
+    hints = {value.casefold() for value in NAME_ROLE.findall(name)}
+    return next(iter(hints)) if len(hints) == 1 else None
 
 
 def _chassis(switches):
@@ -91,7 +100,7 @@ def _host_neighborhoods(snapshot, nodes):
     """Find local slot-pattern majorities even if an outlier changes switch sets."""
     hosts = defaultdict(dict)
     for link in snapshot['links']:
-        if not link['active'] or not link['reciprocal'] or link['conflict']:
+        if not link_ready(link) or is_fabric_management_link(link, nodes):
             continue
         for left, right in ((link['a'], link['b']), (link['b'], link['a'])):
             node = nodes[left['node']]
@@ -102,8 +111,8 @@ def _host_neighborhoods(snapshot, nodes):
     for host, slots in hosts.items():
         if any(len(peers) != 1 for peers in slots.values()):
             continue
-        pattern = tuple(sorted((slot, peers[0]) for slot, peers in slots.items()))
-        signatures[tuple(sorted(slots))].append((host, pattern))
+        pattern = tuple(sorted(((slot, peers[0]) for slot, peers in slots.items()), key=lambda v: slot_sort_key(v[0])))
+        signatures[tuple(sorted(slots, key=slot_sort_key))].append((host, pattern))
     already = {f.get('host') for f in snapshot.get('checks', []) if f['category'] == 'inferred'}
     findings = []
     for members in signatures.values():
@@ -142,6 +151,11 @@ def _host_neighborhoods(snapshot, nodes):
 def infer(snapshot, roles=None):
     nodes = {node['id']: node for node in snapshot['nodes']}
     switches = {node: value for node, value in nodes.items() if value['kind'] == 'Switch'}
+    management_links = {}
+    for link in snapshot['links']:
+        evidence = fabric_management_evidence(link, nodes)
+        if evidence:
+            management_links[link['id']] = evidence
     roles = snapshot.get('role_overrides', {}) if roles is None else roles
     if not isinstance(roles, dict):
         raise ValueError('Switch roles must be a GUID-to-role object')
@@ -168,6 +182,9 @@ def infer(snapshot, roles=None):
         a, b = link['a']['node'], link['b']['node']
         if not link['reciprocal'] or link['conflict']:
             excluded += 1
+            continue
+        if link['id'] in management_links:
+            counts['management'] += 1
             continue
         if a in switches and b in switches:
             if intra_chassis(a, b):
@@ -234,6 +251,7 @@ def infer(snapshot, roles=None):
             if count >= 2 and count * 2 > len(peers) and layers.get(node) != layer:
                 if layer == 0 and not host_peers[node]:
                     alternatives[node] = sorted({0, layers[node]}) if node in layers else [0]
+                    support[node] = dict(votes=count, total=len(peers), peers=sorted(peers))
                     continue
                 updates[node] = layer
                 bases[node] = 'Structural-peer layer majority overrides shortcut distance'
@@ -241,6 +259,44 @@ def infer(snapshot, roles=None):
         if not updates:
             break
         layers.update(updates)
+    # A partially connected, hostless access switch can be two hops from all
+    # anchors. Distance alone must not promote it to Core. A strict subset of
+    # several host-facing access neighborhoods is evidence for a partial Leaf;
+    # equal neighborhoods remain ambiguous, and wider Core neighborhoods do
+    # not qualify. Keep the original tier as an alternative, not design proof.
+    partial_access = {}
+    for node in switches:
+        if node in specified or host_peers[node] or layers.get(node) != 2:
+            continue
+        neighbors = adj[node]
+        if not neighbors or any(layers.get(peer) != 1 for peer in neighbors):
+            continue
+        comparable = [peer for peer in switches if layers.get(peer) == 0 and host_peers[peer]
+                      and len(adj[peer] & neighbors) >= min(2, len(neighbors))]
+        covering = [peer for peer in comparable if neighbors <= adj[peer]]
+        if covering:
+            alternatives[node] = [0, 2]
+            support[node] = dict(votes=len(covering), total=len(comparable), peers=sorted(covering))
+        references = [peer for peer in comparable if neighbors < adj[peer]]
+        if len(neighbors) < 3 or len(references) < 2 or len(references) * 2 <= len(comparable):
+            continue
+        partial_access[node] = references
+        alternatives[node] = [0, 2]
+        bases[node] = 'Partial switch-neighbor subset of host-facing access majority; inferred Leaf, original upper-tier distance remains an alternative'
+        support[node] = dict(votes=len(references), total=len(comparable), peers=sorted(references))
+    for node, references in partial_access.items():
+        layers[node] = 0
+        # Parent/anchor now describe the reference inference, not the old BFS.
+        anchors[node] = min(references)
+        parents.pop(node, None)
+    for node in switches:
+        if node not in specified and layers.get(node) == 2 and 0 in alternatives.get(node, []):
+            # An equally supported hostless Leaf/Core interpretation cannot
+            # safely drive a Core row, uplink direction, or capacity warning.
+            layers.pop(node)
+            anchors.pop(node, None)
+            parents.pop(node, None)
+            bases[node] = 'Hostless switch fits access-neighbor evidence as well as an upper-tier distance; Leaf/Core role unresolved'
     components, component_of = [], {}
     for root in sorted(switches):
         if root in component_of:
@@ -263,7 +319,8 @@ def infer(snapshot, roles=None):
     records = [dict(node=node, chassis=chassis_of.get(node), unit=units.get(node),
         component=component_of[node], layer=layers.get(node),
         role='access' if layers.get(node) == 0 else 'tier-' + str(layers[node]) if node in layers else 'unknown',
-        role_source='specified' if node in specified else 'inferred' if node in layers else 'unknown',
+        role_source='specified' if node in specified else 'inferred' if node in layers or alternatives.get(node) else 'unknown',
+        name_role_hint=_name_role_hint(switches[node]['description']),
         layer_alternatives=alternatives.get(node, []),
         host_adapters=len(host_peers[node]), external_neighbors=len(adj[node]), structural_peers=len(similar[node]),
         basis=bases.get(node, 'No reliable host anchor or structural-peer reference'),
@@ -379,7 +436,9 @@ def infer(snapshot, roles=None):
             node, peer = local['node'], remote['node']
             if node not in by_node:
                 continue
-            if intra_chassis(node, peer) or nodes[peer].get('internal'):
+            if link['id'] in management_links:
+                category = 'management'
+            elif intra_chassis(node, peer) or nodes[peer].get('internal'):
                 category = 'internal'
             elif nodes[peer]['kind'] == 'CA' or peer in layers and layers[peer] < layers[node]:
                 category = 'downlink'
@@ -388,7 +447,7 @@ def infer(snapshot, roles=None):
             else:
                 category = 'unclassified'
             by_node[node][category].add(local['port'])
-            if link['active'] and link['reciprocal'] and not link['conflict']:
+            if link_ready(link):
                 by_node[node]['active_' + category].add(local['port'])
                 active_rates[node][category][local['port']] = relative_rate(link)
     capacity = []
@@ -421,14 +480,17 @@ def infer(snapshot, roles=None):
             active_uplink_ports=up, active_downlink_ports=down, internal_ports=len(ports['internal']),
             unclassified_ports=len(ports['unclassified']), active_port_ratio=down / up if up else None,
             reported_capacity_ratio=ratio, rates_complete=rates_complete, status=status, risk_level=risk,
-            basis='Distinct ports and reciprocal conflict-free Active links. Capacity ratio compares sums of width * reported rate; not measured payload throughput or congestion.')
+            basis='Distinct ports and reciprocal conflict-free links reporting logical Active and physical LinkUp. Capacity ratio compares sums of width * reported rate; not measured payload throughput or congestion.')
         capacity.append(entry)
+        if ports['management']:
+            entry['management_ports'] = len(ports['management'])
+            entry['basis'] += ' Dedicated FNM management ports are excluded from data up/down sums.'
         if risk in ('high', 'review'):
             message = ('Potential capacity bottleneck: reported downlink capacity exceeds uplinks; not measured congestion'
                        if status == 'potential-oversubscription' else
-                       'No verified Active uplink for an observed higher tier; potential isolation or capacity loss'
+                       'No verified ready (Active / LinkUp) uplink for an observed higher tier; potential isolation or capacity loss'
                        if status == 'no-active-uplink' else
-                       'More Active downlink ports than uplinks; rates are incomplete, so capacity risk is unconfirmed')
+                       'More ready (Active / LinkUp) downlink ports than uplinks; rates are incomplete, so capacity risk is unconfirmed')
             findings.append(dict(category='inferred', severity='error' if risk == 'high' else 'warning',
                 risk_level=risk, status=status, nodes=[node], message=message, topology_evidence=entry))
     findings += _host_neighborhoods(snapshot, nodes)
@@ -441,5 +503,9 @@ def infer(snapshot, roles=None):
         chassis=chassis, switches=records, components=components, link_counts=dict(counts), capacity=capacity,
         excluded_links=excluded, unresolved_switches=sum(node not in layers for node in switches),
         findings=findings)
+    if management_links:
+        topology['management_links'] = sorted(management_links)
+        topology['management_evidence'] = management_links
+        topology['management_basis'] = 'Reported external FNM labels or the verified Q3400_RA port-145 reference; evidence basis is retained per link. Excluded from data hierarchy, host patterns and data-port capacity; raw observations remain available.'
     snapshot['topology'] = topology
     return topology

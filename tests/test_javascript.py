@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from fixture import fabric
+from fixture import fabric, ibdiagnet, ibdiagnet_management
 from ibvisualizer.checks import consistency, operational
 from ibvisualizer.parser import parse
 from ibvisualizer.render import render
@@ -15,6 +15,57 @@ from test_topology import network, two_tier
 
 @unittest.skipUnless(shutil.which('node'), 'optional Node DOM harness')
 class JavascriptTests(unittest.TestCase):
+    def test_state_problem_draws_healthy_parallel_link_and_separate_ready_count(self):
+        for logical, physical in (('Initialize', 'LinkUp'), ('Armed', 'LinkUp'),
+                                  ('Active', 'LinkErrorRecovery'), ('Active', 'Phy Test'),
+                                  ('Active', '?(8)'), ('NoChange', 'LinkUp')):
+            with self.subTest(logical=logical, physical=physical):
+                raw = ibdiagnet()
+                local = next(r for r in raw.splitlines() if r.startswith(' 1 sw37p1'))
+                remote = next(r for r in raw.splitlines() if r.startswith(' 3 sw1p1'))
+                second_local = local.replace('sw37p1', 'sw38p1').replace('sw1p1', 'sw2p1')
+                second_remote = remote.replace('sw37p1', 'sw38p1').replace('sw1p1', 'sw2p1')
+                raw = raw.replace(local, local.replace('Active/', logical+'/').replace('LinkUp', physical)+'\n'+second_local)
+                raw = raw.replace(remote, remote+'\n'+second_remote)
+                snapshot = parse(raw)
+                snapshot['checks'] = consistency(snapshot) + operational(snapshot) + infer(snapshot)['findings']
+                with tempfile.TemporaryDirectory() as folder:
+                    path = Path(folder)/'states.html'; path.write_text(render(snapshot))
+                    result = subprocess.run(['node', str(Path(__file__).with_name('report_harness.js')),
+                                             str(path), 'state-review'], capture_output=True, text=True, timeout=30)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_fnm_management_has_separate_counts_and_keeps_source_evidence(self):
+        snapshot = parse(ibdiagnet_management())
+        snapshot['checks'] = consistency(snapshot) + operational(snapshot) + infer(snapshot)['findings']
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'fnm.html'; path.write_text(render(snapshot))
+            result = subprocess.run(['node', str(Path(__file__).with_name('report_harness.js')),
+                                     str(path), 'fnm-management'], capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_partial_access_and_ambiguous_roles_do_not_create_core_rows(self):
+        for mode, removed in (
+                ('partial-access', [('l0', 20, 'h0', 1), ('l0', 1, 's0', 1)]),
+                ('ambiguous-access', [('l0', 20, 'h0', 1)])):
+            text, ids = two_tier(removed=removed)
+            snapshot = parse(text)
+            snapshot['checks'] = consistency(snapshot) + operational(snapshot) + infer(snapshot)['findings']
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / 'roles.html'; path.write_text(render(snapshot))
+                result = subprocess.run(['node', str(Path(__file__).with_name('report_harness.js')),
+                                         str(path), mode], capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_ibdiagnet_labels_and_repeated_ca_records_remain_unit_scoped(self):
+        snapshot = parse(ibdiagnet())
+        snapshot['checks'] = consistency(snapshot) + operational(snapshot) + infer(snapshot)['findings']
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'labels.html'; path.write_text(render(snapshot))
+            result = subprocess.run(['node', str(Path(__file__).with_name('report_harness.js')),
+                                     str(path), 'ibdiagnet'], capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_switch_model_labels_and_guide_preserve_unknowns_and_ib_ids(self):
         text, ids = two_tier()
         descriptions = {
@@ -182,7 +233,9 @@ class JavascriptTests(unittest.TestCase):
                 for record in link['observations']:
                     record['state'] = 'Initialize'
         snapshot['checks'] = consistency(snapshot) + operational(snapshot)
-        snapshot['checks'] += infer(snapshot)['findings']
+        # These upper nodes are structurally indistinguishable from hostless
+        # Leaves in this symmetric fixture; use explicit design roles.
+        snapshot['checks'] += infer(snapshot, {ids['box-c-0']: 'core', ids['box-c-1']: 'core'})['findings']
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'layers.html'; path.write_text(render(snapshot))
             for mode in ('layers', 'navigation', 'group', 'switch-group'):

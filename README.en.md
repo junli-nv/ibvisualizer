@@ -16,9 +16,21 @@ Usually this is all you need:
 
 Open `topology.html` manually in a browser. No server, network connection or fabric access is needed. The program reads saved files only; it does not run iblinkinfo or launch a browser.
 
-**Each HTML embeds the code and data at generation time. Updating the repository does not update existing reports: regenerate with a new filename.**
-Existing outputs are never overwritten. Exit `0` means no check findings; `1` means collection issues or review items; `2` means invalid arguments/input or execution failure.
+**Each HTML embeds the code and data at generation time. Updating the repository does not update existing reports: regenerate the report at the same output path or a new one.**
+Existing `--html` output is replaced by default after successful analysis. The output cannot be the input or role file, including file aliases. Exit `0` means no check findings; `1` means collection issues or review items; `2` means invalid arguments/input or execution failure.
 A report can be generated successfully with exit `1`; exit `0` is not design acceptance.
+
+### ibdiagnet label-port output
+
+Saved `ibdiagnet2.iblinkinfo` files use the same offline command:
+
+```bash
+./ibvisualizer-cli --input ibdiagnet2.iblinkinfo --html ibdiagnet-report.html
+```
+
+Numeric IB IDs and named labels such as `sw54p2`, `FNM1`, `FNMA1P146` and `ibB3D0F0HCA0p1s3` are preserved together. Named labels are not converted into invented numeric IDs. Header comments, version/command and scan timestamps are retained; an unambiguous UTC running timestamp supplies the capture start, separately from import and file-creation times. It is not a per-port observation time.
+
+A named CA label repeated across distinct U-unit GUIDs of one structured switch retains separate peer-unit record contexts. This prevents overwriting unit evidence, without asserting physical ports or cables. Other multiple-peer evidence still conflicts; missing reverse records remain unverified. Host slot-pattern checks require one identifiable peer per adapter/port label, so repeated labels can reduce their coverage.
 
 ### Compressed input and archives
 
@@ -30,7 +42,7 @@ ZIP/tar archives must contain one candidate scan file:
 ./ibvisualizer-cli --input scan.zip --html archive-report.html
 ```
 
-Automatic selection prefers a unique regular `.txt`, `.log` file or file named `iblinkinfo`; a sole regular file is accepted if none qualify.
+Automatic selection prefers a unique regular `.txt`, `.log`, `.iblinkinfo` file or file named `iblinkinfo`; a sole regular file is accepted if none qualify.
 Multiple candidates are rejected: provide a single-scan archive. Files are never guessed or merged. Automatic selection skips hidden files and `__MACOSX`.
 Tar links and ZIP symbolic links are excluded; members are read in memory without extraction.
 Text uses UTF-8 with optional BOM. Encrypted archives and recursive nested compression are unsupported.
@@ -82,7 +94,9 @@ Selection targets currently grouped devices; disable **Group switch units into p
 - Other device-wide risks on a neighbor remain neutral notes, without coloring healthy connections red. Open the neighbor to inspect its device-wide issues.
 - Switch cards label the reported **Model** separately from inferred Leaf/Spine/Core roles. **Switch models and port numbering** lists only source models in this report, observed IB port-ID ranges and a connector schematic for the verified Q3400-RA and QM9700/MQM9700 references. Other specifications remain unknown. Native hardware port counts are not discovered physical cable counts; numeric IB IDs and U records are not OSFP cage numbers or a verified panel map.
 - **Potential issues** groups switch-to-switch connection findings by both endpoint names (Leaf ↔ Spine, for example), combining observed state warnings and pattern-based gaps for the same pair. Device-wide risks remain grouped by device. Exploring a device limits the list to its related items; either endpoint can be explored from a connection entry.
-  **Why this needs review** lazily draws wiring or capacity diagrams. **Connection evidence** combines solid observed wires and dashed amber device-pair candidates in one diagram, including candidate-only cases without an empty observed panel. Candidate ports remain unknown, count comparisons remain explicit, and candidates never enter observed cable counts. Mapping references remain separate comparison panels.
+  **Why this needs review** lazily draws wiring or capacity diagrams. **Connection evidence** combines solid observed wires and dashed amber device-pair candidates in one diagram, including candidate-only cases without an empty observed panel. Candidate ports remain unknown, count comparisons remain explicit, and candidates never enter observed cable counts. Mapping references remain separate comparison panels. Logical and physical state names, including multiword and unknown values, are retained separately; Active describes the logical state rather than a physical-health diagnosis. Link-state and peer-count issues for the same connection/unit share one selector option and deduplicated observed wires; state evidence remains visible.
+
+  **Port states and interpretation** explains logical and physical states separately, including NoChange and unknown encodings, with verification suggestions rather than a claimed root cause. Known names follow [rdma-core](https://github.com/linux-rdma/rdma-core/blob/master/libibmad/dump.c) and [NVIDIA NVOS](https://networking-docs.nvidia.com/nvosinfinibandum/25.03.2006/open-telemetry). Only reciprocal, conflict-free Active / LinkUp connections count as ready in colors and capacity checks. Other observed combinations remain solid wires with review markers and exact state labels. A state-review diagram includes the healthy parallel connections too, with separate observed/ready totals. Idle unconnected Down ports are not automatically faults; source records preserve older conflicting observations and do not establish a timeline.
   **Raw evidence** retains finding fields; click observed wires for source records.
 
 The neighbor list provides per-peer records and directional review actions. **View source port records** opens original port lines on demand.
@@ -142,7 +156,7 @@ Use issue filters and neighbor review actions for non-Active connections; idle, 
 
 ## Inference and capacity limits
 
-Layers use external adjacency, shared neighbors and host attachments, not LEAF/SPINE name tokens.
+Layers use external adjacency, shared neighbors and host attachments. LEAF/SPINE/CORE name tokens are retained as weak review clues: cards flag name/role disagreement without overriding structural evidence or manual roles. A hostless two-hop switch is not automatically a Core: strict neighbor subsets supported by a host-facing access majority can infer a partial Leaf while retaining alternatives. Indistinguishable Leaf/Core cases stay unresolved, with no upper-tier capacity assumption; role evidence and support are available on cards.
 Intra-chassis structure is separate from external wiring. Reciprocal, conflict-free external connections establish structure, including non-Active states such as Initialize.
 Unknowns and alternatives remain without reliable anchors; hostless Leaves are not asserted to be Core.
 External components suggest possible planes, not independent fabrics.
@@ -154,6 +168,7 @@ Small switch-set deviations additionally require identical slots, at least 75% a
 Single hosts, missing records, ties and different naming can evade inference; HCA/mlx/rdma numbering is not forcibly equated.
 
 Leaves, and Spines with a higher tier in the same external component, are assessed per module.
+Dedicated FNM management links are excluded from data hierarchy, host-pattern checks and up/down capacity, with separate management counts and retained source records. Classification uses explicit FNM switch labels or the verified Q3400_RA numeric port-145 reference; per-link evidence distinguishes source labels from model references. This reference was checked against ibdiagnet PortLabels and active IsFNMPort evidence. Other models/unknown ports are not guessed, and an ordinary data port connected to a host named UFM remains a data port. Management links are browsable under Other / management connections.
 Capacity uses Active, reciprocal, conflict-free ports and sums reported width × rate; it is not useful throughput or measured congestion.
 Known upper tiers without verified Active uplinks, or complete consistent rate evidence showing more downlink than uplink capacity, trigger high-priority review.
 Equal-width/equal-rate 16-up/20-down is 1.25:1; faster/wider uplinks may offset port-count differences.

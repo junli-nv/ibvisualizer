@@ -29,15 +29,22 @@ function drawSwitchModelGuide(){
  for(const node of D.nodes){
   if(node.kind!=='Switch')continue;
   const name=reportedSwitchModel(node)||'Not reported';
-  if(!entries.has(name))entries.set(name,{name,guids:0,min:Infinity,max:-Infinity});
+  if(!entries.has(name))entries.set(name,{name,guids:0,min:Infinity,max:-Infinity,labels:new Set()});
   const entry=entries.get(name);entry.guids++;byNode.set(node.id,entry);
  }
- for(const port of D.ports){const entry=byNode.get(port.node);if(entry){entry.min=Math.min(entry.min,port.port);entry.max=Math.max(entry.max,port.port);}}
+ for(const port of D.ports){const entry=byNode.get(port.node);if(entry){
+  if(typeof port.port==='number'){entry.min=Math.min(entry.min,port.port);entry.max=Math.max(entry.max,port.port);}
+  else entry.labels.add(port.port);
+ }}
  el('p','Models below come from switch descriptions across the whole report. IB port IDs are source identifiers, not OSFP cage numbers. Physical panel mapping remains unknown unless separately established. U labels and repeated unit records do not establish additional physical cables.',root).className='note';
  for(const entry of [...entries.values()].sort((a,b)=>compare(a.name,b.name))){
   const card=el('div',null,root);card.className='switch-model-card';card.setAttribute('data-model',entry.name);
   el('h3',entry.name,card);
-  el('p',entry.guids+' switch GUIDs · observed IB port IDs: '+(entry.min===Infinity?'unknown':entry.min+'–'+entry.max),card).className='note';
+  el('p',entry.guids+' switch GUIDs · observed '+(entry.labels.size?'numeric ':'')+'IB port IDs: '+(entry.min===Infinity?'unknown':entry.min+'–'+entry.max),card).className='note';
+  if(entry.labels.size){
+   const names=[...entry.labels].sort(compare),examples=[...names.filter(s=>s.startsWith('sw')),...names.filter(s=>!s.startsWith('sw'))].slice(0,3);
+   el('p',entry.labels.size+' distinct source port labels, for example '+examples.join(', ')+'. Labels are preserved without numeric conversion.',card).className='note';
+  }
   const spec=switchModelReference(entry.name);
   if(!spec){el('p','Hardware specification unknown. Source model and port IDs are preserved; no panel layout is assumed.',card);continue;}
   el('p',spec.name+' · '+spec.ports+' native '+spec.rate+' Gb/s data ports over '+spec.cages+' OSFP cages',card);

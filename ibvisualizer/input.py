@@ -13,7 +13,7 @@ def select_member(names):
              if not any(part.startswith('.') or part == '__MACOSX'
                         for part in PurePosixPath(name).parts)]
     candidates = [name for name in names
-                  if PurePosixPath(name).suffix.lower() in ('.txt', '.log')
+                  if PurePosixPath(name).suffix.lower() in ('.txt', '.log', '.iblinkinfo')
                   or PurePosixPath(name).name.lower() == 'iblinkinfo']
     matches = candidates or names
     if len(matches) != 1:

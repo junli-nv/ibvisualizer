@@ -33,6 +33,7 @@ select{padding:8px;border:1px solid #abc0cb;border-radius:6px;color:#15465a;back
 .architecture-device .architecture-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:600}
 .architecture-device .architecture-ports{display:block;font-size:12px;margin-top:5px;font-variant-numeric:tabular-nums}
 .architecture-model{display:block;font-size:11px;color:#536b7a;margin-top:4px;overflow-wrap:anywhere}
+.architecture-role-evidence{display:block;font-size:11px;color:#536b7a;margin-top:4px;white-space:normal}
 .switch-model-card{border:1px solid #dce5e9;border-radius:8px;margin-top:12px;padding:12px;overflow:auto}
 .switch-model-card h3{margin:0;font-size:15px}
 .switch-model-card svg{min-width:700px;max-width:900px}
