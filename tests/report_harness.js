@@ -25,6 +25,13 @@ const namedCard=name=>devices().find(e=>e.attrs['aria-label']?.endsWith(' '+name
 const rows=()=>descendants(get('detail')).filter(e=>e.tag==='tbody').flatMap(e=>e.children);
 const text=e=>[e.textContent,...e.children.map(text)].join(' ');
 const architectureDevices=()=>descendants(get('architecture')).filter(e=>e.className?.split(' ').includes('architecture-device'));
+const assertFullSwitchNames=()=>{
+ for(const card of architectureDevices().filter(e=>e.className.split(' ').includes('architecture-switch-device'))){
+  const name=card.children.find(e=>e.className==='architecture-name');
+  assert.equal(name.textContent,run('groups.get('+JSON.stringify(card.attrs['data-group'])+').label'),'switch cards retain the full device name');
+ }
+};
+assertFullSwitchNames();
 assert.equal(run('selected'),null,'the page must start with the whole architecture, not a selected switch');
 assert(get('switch-selection').hidden,'neighbor details start hidden');
 assert(!html.includes('Collection info and advanced settings'));
@@ -35,8 +42,8 @@ for(const id of ['advanced-view','search','chassis','meta','stats','state-summar
 const expectedLayers=['layers','navigation','group','switch-group'].includes(process.argv[3])?[2,1,0,-1]:
  ['simple','field','lateral','host-count','pair-issues'].includes(process.argv[3])||process.argv[3].startsWith('capacity-')?[1,0,-1]:[0,-1];
 assert.deepEqual(get('architecture').children.filter(e=>e.className==='architecture-tier').map(e=>e.attrs['data-layer']),expectedLayers);
-const widths=get('architecture').children.filter(e=>e.className==='architecture-tier').map(e=>Number.parseFloat(e.style.width));
-assert(widths.every((width,i)=>!i||width>widths[i-1]),'the rendered tiers must widen toward the bottom');
+const widths=get('architecture').children.filter(e=>e.className==='architecture-tier'&&e.attrs['data-layer']!==-2).map(e=>Number.parseFloat(e.style.width));
+assert(widths.every((width,i)=>width>=60&&width<=100&&(!i||width>widths[i-1])),'tiers retain a wider trapezoid, increasing toward the bottom');
 // Slurm-style input expands before matching, preserving zero padding and rejecting invalid ranges.
 assert.deepEqual(Array.from(run('expandDeviceList("HGX[082,138,609,619,654],HGX[390-443]")')),['HGX082','HGX138','HGX609','HGX619','HGX654',...Array.from({length:54},(_,i)=>'HGX'+(390+i))]);
 assert.deepEqual(Array.from(run('expandDeviceList("HGX[008-010],HGX009")')),['HGX008','HGX009','HGX010']);
@@ -314,7 +321,7 @@ if(process.argv[3]==='pair-issues'){
    assert.match(text(entry),/3 possible missing connections/);
   }
  };
- assertRangePairs();namedCard('MY-CBJ5-AI-BE-R241-P04-LEAF-03').onclick();assertRangePairs();
+ assertRangePairs();namedCard('MY-CBJ5-AI-BE-R241-P04-LEAF-03').onclick();assertRangePairs();assertFullSwitchNames();
  assert.match(text(get('selection-counts')),/264 observed up ports.*216 observed down ports/);
  get('architecture-back').onclick();assertRangePairs();
  const rangeData=run('D.links');const rangePorts=new Set(),rangeAdapters=new Set();for(const link of rangeData)for(const end of [link.a,link.b])if(rangeSet.has(end.node)){rangeAdapters.add(end.node);rangePorts.add(end.node+':'+end.port);}

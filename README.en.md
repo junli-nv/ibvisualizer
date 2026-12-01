@@ -46,7 +46,7 @@ Role files are uncompressed JSON supplied only to `--roles`, not scan input. `--
   Leading zeros and multiple bracket groups are supported, up to 10,000 expanded names. Invalid, unknown or ambiguous input does not silently apply a partial list.
 - Matching and checkbox changes immediately update the overview and issues. Matching shows selected devices only.
   **List view → All devices** adds candidates; **Clear group filter** removes the group while retaining Scope.
-- Click cards to explore devices; use Back or the overview button to return.
+- Click cards to explore devices; use Back or the overview button to return. Layers form a centered trapezoid with wider Spine and Leaf frames; device cards wrap within each tier. Switch cards fit their full names and wrap text on narrow screens.
   **Back** and breadcrumbs restore earlier positions. **Full overview / Group overview** returns to the overview of the current Scope/group.
   Clear the group and select all units in Scope to see the whole fabric.
 

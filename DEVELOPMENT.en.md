@@ -17,7 +17,7 @@ These rules record agreed product behavior. Check UI, CLI/help, examples and bot
 3. Matching, checking and unchecking immediately update topology, counts and issues. No hidden matched-but-not-applied stage. Failed lists must not silently apply subsets; successful matching shows selected devices with an all-candidate option.
 4. Hosts, adapters and switches are selectable. Host-only groups include only their Host–Leaf links, excluding other hosts on the same Leaf.
 5. Explicit switch selection includes observed upper, lower, same-layer and unresolved neighbors. Center a single switch, support Core/Spine → Leaf → Host exploration and Back. Mixed selections include explicitly selected switch neighborhoods.
-6. Draw centered trapezoids from actual identified layers without empty Core placeholders. Hosts have no downlink section; unresolved switch roles are not known zero connections.
+6. Draw actual identified layers as a centered trapezoid, with outer widths increasing from 60% to 100% (80% for a single layer), including focused views, without empty Core placeholders. Device cards wrap and expand to fill the available width of each tier, including the last row and the selected center card. Switch cards show full names and size to their content, wrapping long names only when constrained by the available width. Hosts have no downlink section; unresolved switch roles are not known zero connections.
 7. Overview returns within the current Scope/group. Back restores position and display state. Scope changes clear old evidence so stale results cannot overwrite a new selection.
 
 ## Identity, counts and assessment

@@ -28,8 +28,8 @@ select{padding:8px;border:1px solid #abc0cb;border-radius:6px;color:#15465a;back
 .architecture-tier-title{display:flex;justify-content:center;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:5px}
 .architecture-tier-title h3{font-size:15px;margin:0}.architecture-tier-title span{font-size:12px;color:#536b7a}
 .architecture-tier-ports{font-size:12px;color:#36586b;margin:4px 0 7px}
-.architecture-devices{display:flex;flex-wrap:wrap;justify-content:center;align-content:flex-start;gap:6px;max-height:158px;overflow-y:auto;scrollbar-gutter:stable both-edges}
-.architecture-device{flex:0 0 148px;max-width:100%;padding:6px 8px;background:white;min-height:62px;border-color:#a9c6d1}
+.architecture-devices{display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px;max-height:158px;overflow-y:auto;scrollbar-gutter:stable}
+.architecture-device{flex:1 1 148px;min-width:0;max-width:100%;padding:6px 8px;background:white;min-height:62px;border-color:#a9c6d1}
 .architecture-device .architecture-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:600}
 .architecture-device .architecture-ports{display:block;font-size:12px;margin-top:5px;font-variant-numeric:tabular-nums}
 .architecture-device.review{border-color:#c59642;background:#fff8e9}.architecture-device.selected{border:2px solid #205f81;background:#e4f0fb}
@@ -45,9 +45,12 @@ select{padding:8px;border:1px solid #abc0cb;border-radius:6px;color:#15465a;back
 #architecture-trail{display:flex;align-items:center;gap:5px;max-width:100%;overflow-x:auto;white-space:nowrap;font-size:12px}
 #architecture-trail button{border:0;background:transparent;padding:5px;color:#35647d;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #architecture-trail .current{font-weight:700;color:#163247;max-width:280px;overflow:hidden;text-overflow:ellipsis}
-#architecture.focused .architecture-tier[data-position="other"]{width:94%;margin-top:15px}
+#architecture.focused .architecture-tier[data-position="other"]{margin-top:15px}
 #architecture.focused .architecture-devices{max-height:198px}
-#architecture.focused .architecture-tier[data-position="center"] .architecture-device{flex-basis:340px;min-height:64px}
+#architecture.focused .architecture-tier[data-position="center"] .architecture-device{min-height:64px}
+#architecture.focused .architecture-tier[data-position="center"] .architecture-device:not(.architecture-switch-device){flex-basis:340px}
+.architecture-switch-device{flex-basis:max-content;width:max-content}
+.architecture-switch-device .architecture-name{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
 .architecture-focus-ports{display:block;font-size:11px;margin-top:4px;color:#526e80}
 .architecture-device.inferred-peer{border-style:dashed;background:#fff8e9}
 .architecture-review-reason{display:block;font-size:10px;color:#8a5a16;margin-top:4px;line-height:1.25;white-space:normal}

@@ -18,6 +18,7 @@ New features require a confirmed use case; passing tests does not establish that
 - Connection-level neighbor coloring with separate device risks; lazy wiring/capacity diagrams and source records.
 - unittest, Node interaction checks and fixed local-sample acceptance; no live collection entry point.
 - Pair-based switch connection issues name both endpoints and combine unit evidence; direct card navigation and upper/lower evidence replace duplicate detail selectors and the advanced-settings panel.
+- Centered trapezoid layers use wider switch frames, including focused views; device cards wrap within each tier, with switch cards sized for full names and narrow-screen text wrapping.
 
 ## Next: reliability within the current scope
 
