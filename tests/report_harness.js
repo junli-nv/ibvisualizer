@@ -92,6 +92,24 @@ if(['parallel','peer-gap'].includes(process.argv[3])){
   run('drawReviewDiagrams(document.getElementById("review-test"),[comparisonFinding],'+owner+')');
   assert.match(text(get('review-test')),/missing cable count and port mapping are unconfirmed/);
   assert(!descendants(get('review-test')).some(e=>e.attrs['data-kind']==='gap'));
+  const candidates=descendants(get('review-test')).filter(e=>e.attrs.class==='review-candidate-wire');
+  assert.equal(candidates.length,1,'one device-pair suggestion, distinguished from the observed cables');
+  assert.equal(candidates[0].attrs['data-kind'],'inferred-gap');
+  assert.equal(candidates[0].attrs['stroke-dasharray'],'7 5');
+  assert.equal(candidates[0].onclick,undefined,'a hypothesis cannot open fabricated endpoint records');
+  assert.match(text(get('review-test')),/Port unknown · inferred endpoint/);
+  assert.match(text(get('review-test')),expected?/1 fewer than peer reference/:/count unknown/);
+  assert.equal(descendants(get('review-test')).filter(e=>e.tag==='svg').length,1,'one combined evidence diagram, without a second empty observed diagram');
+  assert.match(text(get('review-test')),/Connection evidence/);
+  assert(!text(get('review-test')).includes('Observed wiring'));
+  assert.equal(descendants(get('review-test')).filter(e=>e.attrs.class==='review-wire').length,Math.min(expected,8),
+   'the candidate does not change the number of observed wires on the page');
+  if(expected){
+   descendants(get('review-test')).find(e=>e.tag==='button'&&e.textContent==='Next').onclick();
+   assert.equal(descendants(get('review-test')).filter(e=>e.attrs.class==='review-wire').length,7);
+   assert.equal(descendants(get('review-test')).filter(e=>e.attrs.class==='review-candidate-wire').length,1);
+   assert.match(text(get('review-test')),/9–15 of 15/,'candidate rows do not inflate the observed pagination');
+  }else assert(!text(get('review-test')).includes('0 results'),'candidate-only evidence must not show an empty observed result panel');
  }
 }else if(process.argv[3]==='pair-issues'){
  const entries=()=>get('findings').children.filter(e=>e.className?.includes('issue-group'));

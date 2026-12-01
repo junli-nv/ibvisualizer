@@ -413,46 +413,63 @@ function reviewBox(parent,x,y,w,h,fill='#fff',stroke='#bbcfda'){
 }
 function reviewTitle(parent,value){shape('title',{},value,parent);}
 function reviewWiring(parent,m,rows){
+ const comparisons=m.comparisons||[];
+ // Candidates are display rows only: never add them to the observed-port model
+ // or its pagination/counts. A candidate represents a device-pair hypothesis.
+ rows=[...comparisons.map(c=>({local:{node:c.a,port:null},actual:[],candidate:c})),...rows];
  const reference=rows.some(r=>r.reference),panels=reference?2:1,panelWidth=reference?570:1100;
- const targetIds=[...new Set(rows.flatMap(r=>[...r.actual.map(a=>a.end.node),r.reference?.node]).filter(Boolean))].sort((a,b)=>compare(reviewNodeLabel(a),reviewNodeLabel(b))||compare(a,b));
+ const targetIds=[...new Set(rows.flatMap(r=>[...r.actual.map(a=>a.end.node),r.reference?.node,r.candidate?.b]).filter(Boolean))].sort((a,b)=>compare(reviewNodeLabel(a),reviewNodeLabel(b))||compare(a,b));
  const slots=new Map();
  for(const id of targetIds){
-  const observed=rows.reduce((n,r)=>n+r.actual.filter(a=>a.end.node===id).length,0);
-  const refs=rows.filter(r=>r.reference?.node===id).length;slots.set(id,Math.max(1,observed,refs));
+  const displayed=rows.reduce((n,r)=>n+r.actual.filter(a=>a.end.node===id).length+(r.candidate?.b===id?1:0),0);
+  const refs=rows.filter(r=>r.reference?.node===id).length;slots.set(id,Math.max(1,displayed,refs));
  }
  const height=Math.max(235,105+rows.length*66,80+targetIds.reduce((n,id)=>n+40+slots.get(id)*45+14,0));
  const svg=reviewSvg(parent,panels*panelWidth,height,m.title);
+ if(comparisons.length)svg.setAttribute('data-evidence','mixed');
  const targetY=new Map();let y=70;
  for(const id of targetIds){targetY.set(id,y);y+=40+slots.get(id)*45+14;}
  for(let panel=0;panel<panels;panel++){
   const ref=panel===1,offset=panel*panelWidth,lx=offset+12,lw=panels===2?175:300,rx=offset+(panels===2?335:740),rw=panelWidth-(rx-offset)-12;
   reviewBox(svg,offset+2,2,panelWidth-4,height-4,'#f8fbfd','#dde7ed');
-  reviewText(svg,offset+16,27,ref?(m.referenceTitle||'Reference'):'Observed wiring','review-panel-title');
+  reviewText(svg,offset+16,27,ref?(m.referenceTitle||'Reference'):comparisons.length?'Connection evidence':'Observed wiring','review-panel-title');
+  if(comparisons.length)reviewText(svg,offset+16,49,'Solid = observed · dashed amber = inferred, excluded from observed counts','review-small');
   const targets=[];
   for(const row of rows){
    if(ref){if(row.reference)targets.push({row,end:row.reference,kind:'reference'});}
-   else{for(const actual of row.actual)targets.push({row,end:actual.end,link:actual.link,kind:'observed'});}
+   else{
+    if(row.candidate)targets.push({row,end:{node:row.candidate.b,port:null},kind:'inferred-gap'});
+    for(const actual of row.actual)targets.push({row,end:actual.end,link:actual.link,kind:'observed'});
+   }
   }
   const ty=new Map();
   for(const id of targetIds){
-   const group=targets.filter(t=>t.end.node===id).sort((a,b)=>(a.end.port??Infinity)-(b.end.port??Infinity)||rows.indexOf(a.row)-rows.indexOf(b.row));
+   const group=targets.filter(t=>t.end.node===id).sort((a,b)=>Number(!!b.row.candidate)-Number(!!a.row.candidate)||
+    (a.end.port??Infinity)-(b.end.port??Infinity)||rows.indexOf(a.row)-rows.indexOf(b.row));
    group.forEach((t,i)=>ty.set(t,targetY.get(id)+44+i*45));
   }
   for(const target of targets){
    const sy=89+rows.indexOf(target.row)*66,ey=ty.get(target);
    const difference=!ref&&target.row.reference&&(target.row.reference.node!==target.end.node||target.row.reference.port!==null&&target.row.reference.port!==target.end.port);
-   const color=ref?'#3b76bb':difference?'#bd5146':target.link&&(!target.link.active||!target.link.reciprocal||target.link.conflict)?'#c08b29':'#3c8c79';
-   const line=shape('path',{d:`M${lx+lw},${sy} C${lx+lw+55},${sy} ${rx-55},${ey} ${rx},${ey}`,fill:'none',stroke:color,'stroke-width':2.5,'stroke-dasharray':ref?'7 5':'none',class:'review-wire','data-kind':target.kind},undefined,svg);
-   reviewTitle(line,`${reviewNodeLabel(target.row.local.node)} / port ${target.row.local.port??'?'} → ${reviewNodeLabel(target.end.node)} / port ${target.end.port??'?'} · ${ref?'reference only':'observed'}`);
+   const candidate=target.row.candidate;
+   const color=ref?'#3b76bb':candidate?'#b87e25':difference?'#bd5146':target.link&&(!target.link.active||!target.link.reciprocal||target.link.conflict)?'#c08b29':'#3c8c79';
+   const line=shape('path',{d:`M${lx+lw},${sy} C${lx+lw+55},${sy} ${rx-55},${ey} ${rx},${ey}`,fill:'none',stroke:color,'stroke-width':2.5,'stroke-dasharray':ref||candidate?'7 5':'none',class:candidate?'review-candidate-wire':'review-wire','data-kind':target.kind},undefined,svg);
+   reviewTitle(line,`${reviewNodeLabel(target.row.local.node)} / port ${target.row.local.port??'?'} → ${reviewNodeLabel(target.end.node)} / port ${target.end.port??'?'} · ${ref?'reference only':candidate?'inferred only; not an observed cable':'observed'}`);
+   if(candidate){
+    const counts=candidate.references?[...new Set(candidate.references.map(n=>n-candidate.observed))].join(' / '):null;
+    const label=reviewText(svg,(lx+lw+rx)/2,sy-10,counts?counts+' fewer than peer reference':'Peer connection suggested · count unknown','review-small');
+    label.setAttribute('text-anchor','middle');
+   }
    if(target.link){const open=()=>{$('detail-title').textContent='Observed endpoint records';showLinks([target.link]);};line.onclick=open;line.setAttribute('role','button');line.setAttribute('tabindex',0);line.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}};}
   }
   for(let i=0;i<rows.length;i++){
    const row=rows[i],yy=65+i*66;
-   reviewBox(svg,lx,yy,lw,49,'#fff');
+   reviewBox(svg,lx,yy,lw,49,row.candidate?'#fff8e9':'#fff');
    const name=reviewNodeLabel(row.local.node),short=name.length>25?name.slice(0,24)+'…':name;
    const label=reviewText(svg,lx+9,yy+18,short,'review-device-label');
    reviewTitle(label,reviewNodeLabel(row.local.node));
-   reviewText(svg,lx+9,yy+36,(N.get(row.local.node)?.adapter||row.local.adapter||T.get(row.local.node)?.unit||'')+' · Port '+(row.local.port??'unknown'),'review-port');
+   reviewText(svg,lx+9,yy+36,row.candidate?'Port unknown · inferred endpoint':
+    (N.get(row.local.node)?.adapter||row.local.adapter||T.get(row.local.node)?.unit||'')+' · Port '+(row.local.port??'unknown'),'review-port');
   }
   for(const id of targetIds){
    const yy=targetY.get(id),group=targets.filter(t=>t.end.node===id);
@@ -461,7 +478,7 @@ function reviewWiring(parent,m,rows){
    const caption=reviewText(svg,rx+9,yy+19,short,'review-device-label');reviewTitle(caption,N.get(id)?.description||chassis.get(id)?.label||id);
    for(const target of group){
     const ey=ty.get(target);
-    reviewText(svg,rx+9,ey+4,'Port '+(target.end.port??'unknown'),'review-port');
+    reviewText(svg,rx+9,ey+4,target.row.candidate?'Port unknown · inferred endpoint':'Port '+(target.end.port??'unknown'),'review-port');
    }
   }
   if(!targets.length)reviewText(svg,rx,100,ref?'No reference supplied':'Peer not verified','review-small');
@@ -485,7 +502,7 @@ function drawReviewDiagrams(parent,items,owner){
  const controls=el('div',null,parent);controls.className='review-diagram-controls';
  const select=el('select',null,controls);select.setAttribute('aria-label','Review diagram / unit');
  models.forEach((m,i)=>{const o=el('option',m.title,select);o.value=String(i);});select.value='0';
- const legend=el('p','Solid = observed. Dashed = mapping reference only. Peer-pattern count differences are text only; missing cables and ports are not drawn.',parent);legend.className='note';
+ const legend=el('p','Solid = observed. Dashed = mapping reference or inferred candidate; candidates are excluded from observed cable counts.',parent);legend.className='note';
  const body=el('div',null,parent);body.className='review-diagram-body';
  const draw=(index,start=0)=>{
   body.replaceChildren();const m=models[index];if(!m)return;
@@ -494,7 +511,7 @@ function drawReviewDiagrams(parent,items,owner){
    if(m.comparisons?.length)table(['Device pair','Observed reciprocal links','Peer reference','Interpretation'],m.comparisons.map(c=>[
     reviewNodeLabel(c.a)+' ↔ '+reviewNodeLabel(c.b),c.observed,c.references?c.references.join(' / '):'Peer connection pattern',
     'Inferred comparison only; missing cable count and port mapping are unconfirmed']),body);
-   pager(body,m.rows.length,start,8,offset=>draw(index,offset));
+   if(m.rows.length)pager(body,m.rows.length,start,8,offset=>draw(index,offset));
    const holder=el('div',null,body);holder.className='review-diagram-canvas';reviewWiring(holder,m,m.rows.slice(start,start+8));
   }else if(m.kind==='capacity')reviewCapacity(body,m);
   else{

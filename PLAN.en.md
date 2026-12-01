@@ -16,7 +16,7 @@ New features require a confirmed use case; passing tests does not establish that
 - Leaf and higher-tier-backed Spine capacity assessment, distinguishing port counts, reported capacity and measured congestion.
 - One adaptive diagram with host/switch selection, drill-down, Back, breadcrumbs, unit Scope and device groups.
 - Unified name/GUID/Slurm selection, immediate updates, selected-device lists, one clear action, dynamic adapter counts and paging.
-- Peer-pattern and parallel-link comparisons show observed/reference counts in text, without extra suggested cables in observed wiring.
+- One Connection evidence diagram combines observed wires and distinct dashed device-pair candidates, including candidate-only cases; retain unknown candidate ports and separate observed/reference counts.
 - Connection-level neighbor coloring with separate device risks; lazy wiring/capacity diagrams and source records.
 - unittest, Node interaction checks and fixed local-sample acceptance; no live collection entry point.
 - Pair-based switch connection issues name both endpoints and combine unit evidence; direct card navigation and upper/lower evidence replace duplicate detail selectors and the advanced-settings panel.
