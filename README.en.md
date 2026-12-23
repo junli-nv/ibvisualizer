@@ -104,6 +104,18 @@ Source records contain up to 100 rows per page, including unresolved connections
 
 The page keeps one device-group selector and unit Scope. Open a neighbor's records or the upper/lower review actions for connection details. Switch units are grouped automatically from structured names; grouping remains inferred, and the original per-unit GUIDs and records remain available in source evidence. Import metadata and check coverage remain embedded in the report data and summarized by the CLI.
 
+## Review unresolved roles using names
+
+Run the usual command in an interactive terminal. If structural inference leaves switches unresolved and their names contain unambiguous `LF`/`LEAF`, `SP`/`SPINE` or `CORE` tokens, the CLI lists proposed roles and GUIDs, then asks once:
+
+```text
+Accept these name-based role hypotheses? [y/N]:
+```
+
+Enter `y` or `yes` to accept; Enter, `n`, other answers or end-of-input keep the roles unresolved and still generate the report. No extra parameter or role file is needed. Only separated name tokens (optionally followed by digits, case-insensitive) qualify; model suffixes and names containing conflicting role tokens do not supply a candidate. This fills unresolved roles only, preserving existing structural layers and explicit `--roles` assignments. Layer-dependent checks then use the accepted hypotheses.
+
+Accepted cards show **Role inferred from name · user accepted · unverified**. The report retains the original structural basis and alternatives, separately from manual roles. The choice applies to this report; regenerating from the scan asks again. Redirected/non-interactive runs never wait for input or apply name hypotheses; they retain unknown roles and explain that interactive review is available. Unrecognized names remain unresolved.
+
 ## Specify known switch roles when necessary
 
 Use `--roles switch-roles.json` to identify known Core, Spine and Leaf switch GUIDs when naming or inference is unreliable. Switches omitted from the file continue to use automatic inference.
@@ -156,7 +168,7 @@ Use issue filters and neighbor review actions for non-Active connections; idle, 
 
 ## Inference and capacity limits
 
-Layers use external adjacency, shared neighbors and host attachments. LEAF/SPINE/CORE name tokens are retained as weak review clues: cards flag name/role disagreement without overriding structural evidence or manual roles. A hostless two-hop switch is not automatically a Core: strict neighbor subsets supported by a host-facing access majority can infer a partial Leaf while retaining alternatives. Indistinguishable Leaf/Core cases stay unresolved, with no upper-tier capacity assumption; role evidence and support are available on cards.
+Layers use external adjacency, shared neighbors and host attachments. Sparse initial scans can establish access anchors from at least two exact switch-neighbor twins, each connected to at least two distinct recognized hosts, with at least two switch neighbors and no ordinary CA attachment on those neighbors. This does not require a host-facing majority among empty twins; hostless twins retain their role ambiguity. Unless explicitly accepted for an unresolved role at the interactive prompt, LEAF/SPINE/CORE name tokens are retained as weak review clues: cards flag name/role disagreement without overriding structural evidence or manual roles. A hostless two-hop switch is not automatically a Core: strict neighbor subsets supported by a host-facing access majority can infer a partial Leaf while retaining alternatives. Indistinguishable Leaf/Core cases stay unresolved, with no upper-tier capacity assumption; role evidence and support are available on cards.
 Intra-chassis structure is separate from external wiring. Reciprocal, conflict-free external connections establish structure, including non-Active states such as Initialize.
 Unknowns and alternatives remain without reliable anchors; hostless Leaves are not asserted to be Core.
 External components suggest possible planes, not independent fabrics.

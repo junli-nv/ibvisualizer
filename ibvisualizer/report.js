@@ -372,6 +372,11 @@ function appendSwitchRoleEvidence(parent,g){
  parent.title+='\n'+records.map(r=>(r.unit||r.node)+': '+r.role_source+' · '+r.basis+
   (r.layer_support?' · support '+r.layer_support.votes+'/'+r.layer_support.total:'')+
   (r.layer_alternatives.length?' · candidate layers '+r.layer_alternatives.join(' / '):'')).join('\n');
+ const named=records.filter(r=>r.role_source==='name-inferred');
+ if(named.length){
+  el('span','Role inferred from name · user accepted · unverified',parent).className='architecture-role-evidence';
+  parent.title+='\n'+named.map(r=>(r.unit||r.node)+': original structural role unresolved · '+r.name_role_evidence.structural_basis).join('\n');
+ }
  const roleLayers={leaf:0,spine:1,core:2};
  const conflicts=records.filter(r=>r.name_role_hint&&r.layer!==roleLayers[r.name_role_hint]);
  if(conflicts.length){
@@ -709,6 +714,8 @@ $("architecture-back").onclick=navigateBack;
 $("architecture-overview").onclick=returnOverview;
 $("show-selected-ports").onclick=()=>{const g=groups.get(selected);if(g)showPorts(new Set(groupNodes(g).map(n=>n.id)),g.label+" · Source port records");};
 const sourceNotes=[];
+const nameInferredCount=topology.switches.filter(r=>r.role_source==='name-inferred').length;
+if(nameInferredCount)sourceNotes.push(nameInferredCount+' switch GUID roles use user-accepted name hypotheses, not verified design. Original structural evidence is retained on their cards.');
 if(D.collected_at)sourceNotes.push('Capture started (source header): '+D.collected_at+'; per-port observation times are unknown.');
 if(D.ports.some(p=>p.port_context))sourceNotes.push('Repeated adapter port labels retain separate peer-unit records. Physical port/cable mapping across units remains unverified.');
 if(Object.values(topology.management_evidence||{}).some(e=>e.basis==='Q3400_RA-model-reference'))sourceNotes.push('FNM classification uses the verified Q3400_RA port-145 model reference; this numeric-only source does not report the FNM label directly.');

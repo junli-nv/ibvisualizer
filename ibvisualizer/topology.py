@@ -13,11 +13,27 @@ UNIT = re.compile(r'^(.+:[^/]+)/([Uu]\d+)$')
 NAME_ROLE = re.compile(r'(?:^|[-_;\s])(leaf|spine|core)(?=$|[-_:.\d\s])', re.I)
 
 
-def _name_role_hint(description):
-    # A source-name clue is retained separately; it never votes on layers.
+def _name_role_hint(description, abbreviations=False):
+    # Name clues remain separate from structural votes; applying a candidate
+    # to an unresolved role requires the caller's explicit acceptance.
     name = description.rsplit(':', 1)[0]
-    hints = {value.casefold() for value in NAME_ROLE.findall(name)}
+    if abbreviations:
+        aliases = {'lf': 'leaf', 'leaf': 'leaf', 'sp': 'spine', 'spine': 'spine', 'core': 'core'}
+        tokens = re.split(r'[-_;:.\s/]+', name.casefold())
+        hints = {aliases[m[1]] for token in tokens
+                 if (m := re.fullmatch(r'(leaf|lf|spine|sp|core)\d*', token))}
+    else:
+        hints = {value.casefold() for value in NAME_ROLE.findall(name)}
     return next(iter(hints)) if len(hints) == 1 else None
+
+
+def name_role_candidates(snapshot):
+    """Offer unambiguous name hypotheses only for structurally unresolved switches."""
+    descriptions = {node['id']: node['description'] for node in snapshot['nodes']
+                    if node['kind'] == 'Switch'}
+    return {record['node']: role for record in snapshot.get('topology', {}).get('switches', [])
+            if record['layer'] is None and record['node'] not in snapshot.get('role_overrides', {})
+            and (role := _name_role_hint(descriptions[record['node']], abbreviations=True))}
 
 
 def _chassis(switches):
@@ -148,7 +164,7 @@ def _host_neighborhoods(snapshot, nodes):
     return findings
 
 
-def infer(snapshot, roles=None):
+def infer(snapshot, roles=None, name_roles=None):
     nodes = {node['id']: node for node in snapshot['nodes']}
     switches = {node: value for node, value in nodes.items() if value['kind'] == 'Switch'}
     management_links = {}
@@ -203,6 +219,17 @@ def infer(snapshot, roles=None):
                         host_peers[switch].add(peer)
                         host_links.append((switch, link))
     similar = _structural_peers(adj)
+    # Sparse builds can have fewer host-facing switches than empty twins.
+    # Replicated multi-host attachments can anchor that side without treating
+    # one stray CA (or many adapters belonging to one host) as a Leaf vote.
+    multi_host_twins = defaultdict(list)
+    for node, neighbors in adj.items():
+        hosts = {nodes[peer]['host'].casefold() for peer in host_peers[node]
+                 if nodes[peer].get('host')}
+        if (len(neighbors) >= 2 and len(hosts) >= 2
+                and specified.get(node, 'leaf') == 'leaf'
+                and not any(host_peers[peer] for peer in neighbors)):
+            multi_host_twins[tuple(sorted(neighbors))].append(node)
     seeds, bases, support = set(), {}, {}
     for node in switches:
         if node in specified:
@@ -218,6 +245,13 @@ def infer(snapshot, roles=None):
                 seeds.add(node)
                 bases[node] = 'Host-facing structural-peer majority'
                 support[node] = dict(votes=votes, total=len(peers), peers=sorted(peers))
+            else:
+                twins = multi_host_twins.get(tuple(sorted(adj[node])), [])
+                if node in twins and len(twins) >= 2:
+                    seeds.add(node)
+                    bases[node] = 'Replicated multi-host attachment on exact switch-neighbor twins; sparse access anchor'
+                    support[node] = dict(votes=len(twins), total=len(peers) + 1,
+                                         peers=sorted(twins))
         elif host_peers[node]:
             seeds.add(node)
             bases[node] = 'Direct host attachment; no structural-peer reference'
@@ -297,6 +331,29 @@ def infer(snapshot, roles=None):
             anchors.pop(node, None)
             parents.pop(node, None)
             bases[node] = 'Hostless switch fits access-neighbor evidence as well as an upper-tier distance; Leaf/Core role unresolved'
+    # Apply accepted name hypotheses after structural inference. They fill
+    # unresolved roles without changing established layers or manual roles.
+    name_roles = snapshot.get('name_role_assumptions', {}) if name_roles is None else name_roles
+    if not isinstance(name_roles, dict):
+        raise ValueError('Name-role assumptions must be a GUID-to-role object')
+    accepted_names, name_evidence = {}, {}
+    for identity, role in name_roles.items():
+        node = guid(identity)
+        if (node not in switches or role not in ('leaf', 'spine', 'core')
+                or _name_role_hint(switches[node]['description'], abbreviations=True) != role):
+            raise ValueError('Name-role assumption requires an unambiguous matching switch name: ' + node)
+        if node in specified or node in layers:
+            continue
+        accepted_names[node] = role
+        name_evidence[node] = dict(description=switches[node]['description'],
+            structural_layer=None, structural_alternatives=alternatives.get(node, []),
+            structural_basis=bases.get(node, 'No reliable host anchor or structural-peer reference'))
+        layers[node] = {'leaf': 0, 'spine': 1, 'core': 2}[role]
+        bases[node] = 'Name-based ' + role.title() + ' hypothesis accepted by user; not a verified role'
+        anchors.pop(node, None)
+        parents.pop(node, None)
+    if accepted_names or 'name_role_assumptions' in snapshot:
+        snapshot['name_role_assumptions'] = accepted_names
     components, component_of = [], {}
     for root in sorted(switches):
         if root in component_of:
@@ -319,13 +376,16 @@ def infer(snapshot, roles=None):
     records = [dict(node=node, chassis=chassis_of.get(node), unit=units.get(node),
         component=component_of[node], layer=layers.get(node),
         role='access' if layers.get(node) == 0 else 'tier-' + str(layers[node]) if node in layers else 'unknown',
-        role_source='specified' if node in specified else 'inferred' if node in layers or alternatives.get(node) else 'unknown',
-        name_role_hint=_name_role_hint(switches[node]['description']),
+        role_source='specified' if node in specified else 'name-inferred' if node in accepted_names else 'inferred' if node in layers or alternatives.get(node) else 'unknown',
+        name_role_hint=_name_role_hint(switches[node]['description'], abbreviations=node in accepted_names),
         layer_alternatives=alternatives.get(node, []),
         host_adapters=len(host_peers[node]), external_neighbors=len(adj[node]), structural_peers=len(similar[node]),
         basis=bases.get(node, 'No reliable host anchor or structural-peer reference'),
         layer_support=support.get(node), anchor=anchors.get(node), distance_parent=parents.get(node))
         for node in sorted(switches)]
+    for record in records:
+        if record['node'] in name_evidence:
+            record['name_role_evidence'] = name_evidence[record['node']]
     findings = []
     for link in external:
         a, b = link['a']['node'], link['b']['node']
@@ -503,6 +563,9 @@ def infer(snapshot, roles=None):
         chassis=chassis, switches=records, components=components, link_counts=dict(counts), capacity=capacity,
         excluded_links=excluded, unresolved_switches=sum(node not in layers for node in switches),
         findings=findings)
+    if accepted_names:
+        topology['method'] += '; user-accepted name hypotheses fill unresolved roles'
+        topology['assumptions'].append('Accepted switch-name roles remain unverified hypotheses; original structural uncertainty is retained')
     if management_links:
         topology['management_links'] = sorted(management_links)
         topology['management_evidence'] = management_links

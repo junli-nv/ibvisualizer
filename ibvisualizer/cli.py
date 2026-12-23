@@ -8,7 +8,34 @@ import sys
 from .parser import parse
 from .checks import consistency, operational
 from .input import read_input
-from .topology import infer
+from .topology import infer, name_role_candidates
+
+
+def review_name_roles(snapshot, topology):
+    candidates = name_role_candidates(snapshot)
+    if not candidates:
+        return topology
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        print('Name-based role candidates for {} unresolved switch GUIDs were not applied. '
+              'Run in an interactive terminal to review them; unresolved roles are retained.'.format(len(candidates)))
+        return topology
+    descriptions = {node['id']: node['description'] for node in snapshot['nodes']}
+    print('Names suggest the following role hypotheses for {} unresolved switch GUIDs:'.format(len(candidates)))
+    for node, role in sorted(candidates.items()):
+        print('  {} <- {} ({})'.format(role.title(), descriptions[node], node))
+    print('These are name-based assumptions, not verified roles. '
+          'Only unresolved roles will be filled; observed connections and explicit roles are preserved. '
+          'Layer-dependent checks use accepted hypotheses.')
+    try:
+        answer = input('Accept these name-based role hypotheses? [y/N]: ').strip().casefold()
+    except EOFError:
+        answer = ''
+    if answer not in ('y', 'yes'):
+        print('Name-based hypotheses declined; unresolved roles are retained.')
+        return topology
+    result = infer(snapshot, name_roles=candidates)
+    print('Accepted name-based hypotheses; the report labels them as unverified name inference.')
+    return result
 
 def parser():
     p = argparse.ArgumentParser(description=__doc__,
@@ -41,7 +68,10 @@ Role file example: 2 Core, 3 Spine, 5 Leaf (switch-roles.json)
 
 This program reads local files only. It does not collect from the fabric,
 or open a browser automatically. Existing --html output is replaced after
-analysis. Input and role files cannot be used as output.""")
+analysis. Input and role files cannot be used as output.
+When connection evidence leaves switch roles unresolved, an interactive
+terminal offers matching LF/LEAF, SP/SPINE and CORE name hypotheses.
+The default answer is No. Non-interactive runs retain unresolved roles.""")
     p.add_argument("--input", type=Path, required=True, metavar="FILE",
                    help="saved iblinkinfo text, plain or compressed (gzip/bzip2/xz/ZIP/tar)")
     p.add_argument("--html", type=Path, required=True, metavar="REPORT",
@@ -71,6 +101,7 @@ def main(argv=None):
                 raise ValueError('--roles requires a JSON object with a roles object')
             roles = role_file['roles']
         topology = infer(snapshot, roles)
+        topology = review_name_roles(snapshot, topology)
         snapshot['checks'] += topology['findings']
         from .render import render
         args.html.write_text(render(snapshot), encoding="utf-8")

@@ -7,12 +7,58 @@ import os
 import shlex
 import tempfile
 import unittest
+from unittest.mock import patch
 from fixture import fabric, ibdiagnet
 from ibvisualizer.parser import parse
 from ibvisualizer.render import render
 from ibvisualizer.cli import main, parser
 
 class ReportTests(unittest.TestCase):
+    def test_unresolved_name_prompt_accept_decline_eof_and_noninteractive(self):
+        from test_topology import two_tier
+        text, ids = two_tier(removed=[('l0', 20, 'h0', 1)])
+        text = text.replace('wrong-SPINE-0', 'MF0;box-LF-00:model/U1')
+        for answer in ('y', 'YES', 'n', '', 'unexpected', EOFError, 'noninteractive'):
+            with self.subTest(answer=answer), tempfile.TemporaryDirectory() as folder:
+                raw, out = Path(folder) / 'scan.txt', Path(folder) / 'report.html'
+                raw.write_text(text)
+                stdin, stdout = io.StringIO(), io.StringIO()
+                stdin.isatty = lambda: answer != 'noninteractive'
+                stdout.isatty = lambda: True
+                kwargs = {'side_effect': EOFError} if answer is EOFError else {'return_value': answer}
+                with patch('sys.stdin', stdin), patch('sys.stdout', stdout), patch('builtins.input', **kwargs) as prompt:
+                    self.assertIn(main(['--input', str(raw), '--html', str(out)]), (0, 1))
+                payload = json.loads(out.read_text().split('<script id="data" type="application/json">')[1].split('</script>')[0])
+                record = next(n for n in payload['topology']['switches'] if n['node'] == ids['l0'])
+                if answer in ('y', 'YES'):
+                    self.assertEqual(record['layer'], 0)
+                    self.assertEqual(record['role_source'], 'name-inferred')
+                    self.assertEqual(payload['role_overrides'], {})
+                    self.assertIn('unverified name inference', stdout.getvalue())
+                else:
+                    self.assertIsNone(record['layer'])
+                    self.assertNotIn('name_role_assumptions', payload)
+                if answer == 'noninteractive':
+                    prompt.assert_not_called()
+                else:
+                    prompt.assert_called_once()
+                    self.assertIn('box-LF-00', stdout.getvalue())
+                    self.assertIn('[y/N]', prompt.call_args.args[0])
+
+    def test_no_name_prompt_when_roles_are_resolved_or_names_are_ambiguous(self):
+        from test_topology import two_tier
+        for hostless, name in ((False, 'box-LF-00'), (True, 'box-LF-SP-00'), (True, 'box')):
+            text, _ = two_tier(removed=[('l0', 20, 'h0', 1)] if hostless else [])
+            text = text.replace('wrong-SPINE-0', name)
+            with tempfile.TemporaryDirectory() as folder:
+                raw, out = Path(folder) / 'scan.txt', Path(folder) / 'report.html'
+                raw.write_text(text)
+                stdin, stdout = io.StringIO(), io.StringIO()
+                stdin.isatty = stdout.isatty = lambda: True
+                with patch('sys.stdin', stdin), patch('sys.stdout', stdout), patch('builtins.input') as prompt:
+                    self.assertIn(main(['--input', str(raw), '--html', str(out)]), (0, 1))
+                prompt.assert_not_called()
+
     def test_ibdiagnet_cli_preserves_header_time_and_named_observations(self):
         with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()):
             raw, out = Path(folder) / 'scan.iblinkinfo', Path(folder) / 'scan.html'

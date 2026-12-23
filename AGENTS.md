@@ -2,7 +2,7 @@
 - Keep CLI/help and web UI in English; maintain Chinese/English README and plan pairs.
 - Runtime uses Python 3.9+ standard library and local browser assets only.
 - Preserve raw evidence, missing/unknown values and scan scope.
-- Keep observed evidence, inferred hypotheses and manually specified roles distinct; observations are not verified design.
+- Keep observed evidence, inferred hypotheses and manually specified roles distinct; observations are not verified design. Interactive CLI may offer name hypotheses for unresolved roles with default-No confirmation; accepted names remain unverified, preserve original structural evidence and never override established or manual roles. Non-interactive runs never prompt or apply names.
 - Run unittest discovery and optional real-browser acceptance for interactive changes.
 - Do not commit field reports, credentials, virtual environments or browser binaries.
 - Before UI, topology or documentation changes, read [DEVELOPMENT.en.md](DEVELOPMENT.en.md) ([中文](DEVELOPMENT.md)); keep the agreed behavior and both language versions current.

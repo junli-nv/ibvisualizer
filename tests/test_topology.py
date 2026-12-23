@@ -9,7 +9,7 @@ import unittest
 
 from ibvisualizer.cli import main
 from ibvisualizer.parser import parse
-from ibvisualizer.topology import infer
+from ibvisualizer.topology import infer, name_role_candidates
 from fixture import ibdiagnet_management
 
 
@@ -61,6 +61,111 @@ def sparse_two_sided(cx7=True):
 
 
 class TopologyTests(unittest.TestCase):
+    def test_accepted_names_fill_unknown_roles_without_replacing_structural_or_manual_roles(self):
+        text, ids = two_tier(removed=[('l0', 20, 'h0', 1)])
+        # The empty edge now has a useful name; all other names deliberately
+        # disagree with structural roles and must remain only review clues.
+        text = text.replace('wrong-SPINE-0', 'MF0;box-LF-00:Q3400_RA/U1')
+        snapshot = parse(text)
+        original_ports = [dict(p) for p in snapshot['ports']]
+        original_links = json.dumps(snapshot['links'], sort_keys=True)
+        baseline = infer(snapshot)
+        candidates = name_role_candidates(snapshot)
+        self.assertEqual(candidates, {ids['l0']: 'leaf'})
+        self.assertIsNone(next(n for n in baseline['switches'] if n['node'] == ids['l0'])['layer'])
+        self.assertNotIn('name_role_assumptions', snapshot)
+
+        named = infer(snapshot, name_roles=candidates)
+        leaf = next(n for n in named['switches'] if n['node'] == ids['l0'])
+        self.assertEqual(leaf['layer'], 0)
+        self.assertEqual(leaf['role_source'], 'name-inferred')
+        self.assertEqual(leaf['name_role_evidence']['structural_alternatives'], [0, 2])
+        self.assertIsNone(leaf['name_role_evidence']['structural_layer'])
+        self.assertEqual(snapshot['role_overrides'], {})
+        self.assertEqual(snapshot['name_role_assumptions'], candidates)
+        before = {n['node']: n for n in baseline['switches']}
+        for record in named['switches']:
+            if record['node'] != ids['l0']:
+                self.assertEqual(record, before[record['node']])
+        self.assertEqual(snapshot['ports'], original_ports)
+        self.assertEqual(json.dumps(snapshot['links'], sort_keys=True), original_links)
+        self.assertEqual(infer(snapshot), named, 'accepted hypotheses survive re-analysis')
+        manual = infer(snapshot, {ids['l0']: 'core'})
+        explicit = next(n for n in manual['switches'] if n['node'] == ids['l0'])
+        self.assertEqual(explicit['layer'], 2)
+        self.assertEqual(explicit['role_source'], 'specified')
+        self.assertEqual(snapshot['name_role_assumptions'], {})
+
+    def test_name_candidates_require_distinct_tokens_and_ignore_model_and_ca_names(self):
+        descriptions = ['LF', 'site-lf01', 'site-SP-02', 'site.spine03', 'CORE-1',
+                        'MF0;box:SPINE/U1', 'SPARE', 'LEAFLET', 'LF-SP-01', 'worker',
+                        'MF0;box-LEAF-01:CORE/U1']
+        names = {'s%d' % i: ('Switch', description) for i, description in enumerate(descriptions)}
+        names['h'] = ('CA', 'worker HCA-1')
+        edges = [('s%d' % i, 1, 'h', i + 1) for i in range(len(descriptions))]
+        text, ids = network(names, edges)
+        snapshot = parse(text)
+        infer(snapshot)
+        # Make all switches unresolved to isolate recognition from hierarchy.
+        for record in snapshot['topology']['switches']:
+            record['layer'] = None
+        expected = {ids['s%d' % i]: role for i, role in
+                    [(0, 'leaf'), (1, 'leaf'), (2, 'spine'), (3, 'spine'), (4, 'core'), (10, 'leaf')]}
+        self.assertEqual(name_role_candidates(snapshot), expected)
+        self.assertNotIn(ids['h'], expected)
+
+    def test_sparse_multi_host_twins_anchor_without_access_majority(self):
+        names = {**{'l%d' % i: ('Switch', 'edge-%d' % i) for i in range(4)},
+                 **{'s%d' % i: ('Switch', 'transit-%d' % i) for i in range(3)},
+                 **{'h%d' % i: ('CA', 'host-%d mlx5_0' % i) for i in range(4)}}
+        edges = [('l%d' % i, j + 1, 's%d' % j, i + 1)
+                 for i in range(4) for j in range(3)]
+        edges += [('l%d' % i, 20 + j, 'h%d' % (2 * i + j), 1)
+                  for i in range(2) for j in range(2)]
+        text, ids = network(names, edges)
+        snapshot = parse(text)
+        topology = infer(snapshot)
+        records = {n['node']: n for n in topology['switches']}
+        for i in range(2):
+            self.assertEqual(records[ids['l%d' % i]]['layer'], 0)
+            self.assertEqual(records[ids['l%d' % (i + 2)]]['layer_alternatives'], [0, 2])
+            self.assertIsNone(records[ids['l%d' % (i + 2)]]['layer'])
+        self.assertTrue(all(records[ids['s%d' % i]]['layer'] == 1 for i in range(3)))
+        self.assertEqual(topology['unresolved_switches'], 2)
+        self.assertFalse(any(n['layer'] == 2 for n in topology['switches']))
+        self.assertEqual(topology['findings'], [])
+
+        # Explicit non-Leaf assignments cannot serve as access references.
+        overridden = infer(snapshot, {ids['l0']: 'spine'})
+        self.assertEqual(next(n for n in overridden['switches'] if n['node'] == ids['l0'])['layer'], 1)
+        self.assertFalse(any(n['layer'] == 0 for n in overridden['switches']))
+
+        # Adapter multiplicity, generic CA labels and unreliable links do not
+        # establish replicated multi-host attachments.
+        for case in ('one-host', 'generic', 'one-sided', 'conflict', 'management', 'aggregation'):
+            with self.subTest(case=case):
+                current = parse(text)
+                for node in current['nodes']:
+                    if node['kind'] == 'CA':
+                        if case == 'one-host':
+                            node['host'] = 'same-host'
+                        elif case == 'generic':
+                            node['host'] = None
+                        elif case == 'aggregation':
+                            node['internal'] = True
+                if case in ('one-sided', 'conflict', 'management'):
+                    host_ids = {ids['h%d' % i] for i in range(4)}
+                    for link in current['links']:
+                        if any(e['node'] in host_ids for e in (link['a'], link['b'])):
+                            if case == 'management':
+                                switch = next(e for e in (link['a'], link['b'])
+                                              if e['node'] not in host_ids)
+                                switch['port'] = 'FNM1'
+                            else:
+                                link['reciprocal'] = case != 'one-sided'
+                                link['conflict'] = case == 'conflict'
+                self.assertEqual(infer(current)['unresolved_switches'], 7)
+
     def test_fnm_management_is_preserved_but_not_counted_as_data_demand(self):
         snapshot = parse(ibdiagnet_management())
         original_links = list(snapshot['links'])

@@ -12,7 +12,9 @@ New features require a confirmed use case; passing tests does not establish that
 - Saved node-by-node iblinkinfo text; compressed streams and single-scan ZIP/tar with provenance; multiple candidates are rejected, never guessed or merged.
 - ibdiagnet `.iblinkinfo` named ports and mixed numeric internal ports, repeated CA labels scoped as peer-unit records, and retained header provenance/capture start.
 - GUID/port identities, raw lines and unknowns; separate reciprocal, one-sided, duplicate, conflicting and non-Active evidence.
+- Interactive unresolved-role review lists unambiguous LF/LEAF, SP/SPINE and CORE name hypotheses before one default-No confirmation. Accepted names fill unknown roles only, retain original structural evidence and have distinct unverified report labels; non-interactive runs retain unknowns without prompting.
 - Host grouping/ambiguity isolation, inferred chassis/U units and adjacency/shared-neighbor layers, plus explicit role overrides.
+- Sparse initial access anchors use replicated multi-host attachments on exact switch-neighbor twins even without an access majority; hostless role alternatives and explicit-role precedence remain intact.
 - Sparse far-side access cohorts use exact neighbor structure and ordinary CA evidence, including generic CX7 descriptions; retain distance alternatives and independent adapter identities.
 - Partial hostless Leaf inference retains access/upper alternatives; ambiguous Leaf/Core roles stay unresolved. Cards expose role evidence, support and separate source-name clues rather than silently promoting hop distance to Core.
 - Possible gaps, parallel deficits, layer outliers, module ports and host mapping checks without treating inference as design.

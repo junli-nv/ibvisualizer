@@ -64,7 +64,7 @@ assert(!html.includes('id="group-device-search"')&&!html.includes('id="group-dev
 for(const id of ['advanced-view','search','chassis','meta','stats','state-summary','check-coverage','connection-view','focus-switch','simple-graph','selection-sketch','connectivity','reset','group-clear-draft','graph','hierarchy','expand-hosts','fit-graph','zoom-graph','show-nonactive','all-layers'])assert(!html.includes('id="'+id+'"'),'removed duplicate control '+id);
 const expectedLayers=process.argv[3]==='ambiguous-access'?[1,0,-1,-2]:
  ['layers','navigation','group','switch-group'].includes(process.argv[3])?[2,1,0,-1]:
- ['simple','field','lateral','host-count','pair-issues','parallel','peer-gap','models','ibdiagnet','state-review','partial-access','fnm-management'].includes(process.argv[3])||process.argv[3].startsWith('capacity-')?[1,0,-1]:[0,-1];
+ ['simple','field','lateral','host-count','pair-issues','parallel','peer-gap','models','ibdiagnet','state-review','partial-access','fnm-management','name-inferred'].includes(process.argv[3])||process.argv[3].startsWith('capacity-')?[1,0,-1]:[0,-1];
 assert.deepEqual(get('architecture').children.filter(e=>e.className==='architecture-tier').map(e=>e.attrs['data-layer']),expectedLayers);
 const widths=get('architecture').children.filter(e=>e.className==='architecture-tier'&&e.attrs['data-layer']!==-2).map(e=>Number.parseFloat(e.style.width));
 assert(widths.every((width,i)=>width>=60&&width<=100&&(!i||width>widths[i-1])),'tiers retain a wider trapezoid, increasing toward the bottom');
@@ -100,7 +100,22 @@ assert(run('reviewModels(findings,null).every(m=>m.rows.every(r=>(!r.gap||r.gap.
 run('drawReviewDiagrams(document.getElementById("review-test"),findings,null)');
 const reviewSelect=get('review-test').querySelector('select');
 for(const option of reviewSelect.children){reviewSelect.value=option.value;reviewSelect.onchange();assert(get('review-test').querySelector('svg'));}
-if(process.argv[3]==='fnm-management'){
+if(process.argv[3]==='name-inferred'){
+ const card=namedCard('box-LF-00:model/U1');
+ assert(card);assert.equal(card.attrs['data-layer'],0);
+ assert.match(text(card),/Role inferred from name · user accepted · unverified/);
+ assert.match(card.title,/original structural role unresolved/);
+ assert.match(card.title,/candidate layers 0 \/ 2/);
+ assert.match(text(get('scan-source-note')),/1 switch GUID roles use user-accepted name hypotheses, not verified design/);
+ assert.equal(run('Object.keys(D.role_overrides).length'),0,'name acceptance is not a manual role assignment');
+ assert.equal(run('topology.switches.filter(r=>r.role_source==="name-inferred").length'),1);
+ assert(!architectureDevices().some(e=>e.attrs['data-layer']===2),'name acceptance does not invent a Core');
+ card.onclick();
+ assert.match(text(architectureDevices().find(e=>e.className.includes('selected'))),/Role inferred from name/);
+ get('show-selected-ports').onclick();assert(rows().length>0);
+ get('architecture-overview').onclick();
+ assert.match(text(namedCard('box-LF-00:model/U1')),/Role inferred from name/);
+}else if(process.argv[3]==='fnm-management'){
  assert.equal(run('managementLinks.size'),2);assert.equal(run('D.links.length'),9);
  const leaf=namedCard('demo-leaf');assert(leaf);assert(!leaf.className.includes('high-risk'));
  leaf.onclick();

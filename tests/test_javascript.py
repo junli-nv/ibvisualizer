@@ -9,12 +9,25 @@ from fixture import fabric, ibdiagnet, ibdiagnet_management
 from ibvisualizer.checks import consistency, operational
 from ibvisualizer.parser import parse
 from ibvisualizer.render import render
-from ibvisualizer.topology import infer
+from ibvisualizer.topology import infer, name_role_candidates
 from test_topology import network, two_tier
 
 
 @unittest.skipUnless(shutil.which('node'), 'optional Node DOM harness')
 class JavascriptTests(unittest.TestCase):
+    def test_accepted_name_roles_remain_visible_as_unverified_hypotheses(self):
+        text, _ = two_tier(removed=[('l0', 20, 'h0', 1)])
+        text = text.replace('wrong-SPINE-0', 'MF0;box-LF-00:model/U1')
+        snapshot = parse(text)
+        snapshot['checks'] = consistency(snapshot) + operational(snapshot)
+        infer(snapshot)
+        snapshot['checks'] += infer(snapshot, name_roles=name_role_candidates(snapshot))['findings']
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'name-roles.html'; path.write_text(render(snapshot))
+            result = subprocess.run(['node', str(Path(__file__).with_name('report_harness.js')),
+                                     str(path), 'name-inferred'], capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_state_problem_draws_healthy_parallel_link_and_separate_ready_count(self):
         for logical, physical in (('Initialize', 'LinkUp'), ('Armed', 'LinkUp'),
                                   ('Active', 'LinkErrorRecovery'), ('Active', 'Phy Test'),
